@@ -87,12 +87,14 @@
             (or on Vulkan 1.1, a render pass).
             </summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.Glue.GraphicsPipelines.Create(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkPipelineLayout,System.UInt32[],System.UInt32[],Vortice.Vulkan.VkPipelineVertexInputStateCreateInfo*,Vortice.Vulkan.VkPipelineColorBlendAttachmentState,Vortice.Vulkan.VkFormat,Vortice.Vulkan.VkFormat,System.Boolean,Vortice.Vulkan.VkRenderPass)">
+        <member name="M:BlazorNative.Vulkan.Glue.GraphicsPipelines.Create(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkPipelineLayout,System.UInt32[],System.UInt32[],Vortice.Vulkan.VkPipelineVertexInputStateCreateInfo*,Vortice.Vulkan.VkPipelineColorBlendAttachmentState,Vortice.Vulkan.VkFormat,Vortice.Vulkan.VkFormat,System.Boolean,Vortice.Vulkan.VkRenderPass,System.Nullable{System.UInt32})">
             <summary>
             A pipeline from vertex and fragment SPIR-V that renders into one colour attachment of <paramref name="colourFormat"/>,
             and with <paramref name="depthFormat"/> other than UNDEFINED, a depth attachment of that format, against which it
             is depth-tested (less, written) when <paramref name="depthTest"/>. With <paramref name="renderPass"/>, it draws in
             that pass's one subpass instead: what a device without dynamic rendering needs (<see cref="F:BlazorNative.Vulkan.Glue.Gpu.Vulkan13"/>).
+            <paramref name="fragmentConstant"/>, when given, is the fragment shader's specialization constant 0 (32 bits: a
+            bool, int or uint).
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.GraphicsPipelines.SetViewport(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkCommandBuffer,Vortice.Vulkan.VkExtent2D)">
@@ -280,13 +282,19 @@
             <summary>The time between two ticks, across the counter's wrap.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.QuadInstance">
-            <summary>quad.frag's instance (ui.glsl's Quad): eight vec4s.</summary>
+            <summary>quad.frag's instance (ui.glsl's QuadEntry: its Quad, then its rounded clip): nine vec4s.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.GlyphInstance">
             <summary>glyph.frag's instance (ui.glsl's Glyph): four ivec4s.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.ImageInstance">
             <summary>image.frag's instance (ui.glsl's Picture): three vec4s.</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.RoundedClipInstance">
+            <summary>
+            ui.glsl's RoundedClip: a clip's rectangle and radii in the coordinates of the transform in force where it was
+            pushed, and the rounded clip around it; four vec4s. Entry 0 is none.
+            </summary>
         </member>
         <member name="T:BlazorNative.Vulkan.TransformInstance">
             <summary>
@@ -317,16 +325,27 @@
             and grows by replacement; the atlas pages into one R8 array image, uploaded where they changed.
             </summary>
             <remarks>
-            U1's simplifications: a clip is its rectangle (radii ignored); a layer multiplies its content's alpha by its
-            opacity, which equals compositing the layer while its content does not overlap; borders are solid whatever
-            their style.
+            U1's simplification: a layer multiplies its content's alpha by its opacity, which equals compositing the layer
+            while its content does not overlap.
             </remarks>
         </member>
         <member name="T:BlazorNative.Vulkan.UiRenderer.Batch">
-            <summary>Consecutive instances of one kind (and for images, one texture: an image id).</summary>
+            <summary>
+            Consecutive instances of one kind (and for images, one texture: an image id), all under a rounded clip or none:
+            those under one are drawn by the pipelines that test it.
+            </summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.Batch.#ctor(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,System.Int32)">
-            <summary>Consecutive instances of one kind (and for images, one texture: an image id).</summary>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Batch.#ctor(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,System.Boolean,System.Int32)">
+            <summary>
+            Consecutive instances of one kind (and for images, one texture: an image id), all under a rounded clip or none:
+            those under one are drawn by the pipelines that test it.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.UiRenderer.ClipInForce">
+            <summary>A clip's rectangle, intersected with those around it, and the innermost rounded clip (0 for none).</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.ClipInForce.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>A clip's rectangle, intersected with those around it, and the innermost rounded clip (0 for none).</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.#ctor(BlazorNative.Vulkan.UiDevice,BlazorNative.Paint.IGlyphCache,BlazorNative.Images.ImageStore)">
             <param name="images">The document's images, which image commands refer to by id; none when null.</param>
@@ -395,13 +414,13 @@
         <member name="T:BlazorNative.Vulkan.UiRenderer.InstanceCounts">
             <summary>Where the window frame's instances end and the page's begin, in each instance list.</summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.InstanceCounts.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.InstanceCounts.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
             <summary>Where the window frame's instances end and the page's begin, in each instance list.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.Build(BlazorNative.Paint.DisplayList)">
             <summary>Appends <paramref name="list"/>'s instances and batches, in its own coordinates.</summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.ScaledText(BlazorNative.Paint.DisplayTransform,BlazorNative.Paint.GlyphRun,BlazorNative.Paint.DisplayList,System.ValueTuple{System.Int32,System.Int32,System.Int32,System.Int32},System.Single)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.ScaledText(BlazorNative.Paint.DisplayTransform,BlazorNative.Paint.GlyphRun,BlazorNative.Paint.DisplayList,BlazorNative.Vulkan.UiRenderer.ClipInForce,System.Single)">
             <summary>
             Text under a transform that only scales uniformly and translates (a hovered card's scale(1.1)): its glyphs are
             rasterised at the scaled size and placed where the transform takes them, untransformed, as a browser rasterises
@@ -409,7 +428,10 @@
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.ScalesUniformly(BlazorNative.Paint.Affine)">
-            <summary>Only scales uniformly and translates: what <see cref="M:BlazorNative.Vulkan.UiRenderer.ScaledText(BlazorNative.Paint.DisplayTransform,BlazorNative.Paint.GlyphRun,BlazorNative.Paint.DisplayList,System.ValueTuple{System.Int32,System.Int32,System.Int32,System.Int32},System.Single)"/> rasterises text at its scale under.</summary>
+            <summary>Only scales uniformly and translates: what <see cref="M:BlazorNative.Vulkan.UiRenderer.ScaledText(BlazorNative.Paint.DisplayTransform,BlazorNative.Paint.GlyphRun,BlazorNative.Paint.DisplayList,BlazorNative.Vulkan.UiRenderer.ClipInForce,System.Single)"/> rasterises text at its scale under.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.AddRoundedClip(BlazorNative.Paint.PixelRect,BlazorNative.Paint.CornerRadii,System.Int32,System.Int32)">
+            <summary>Adds a rounded clip in <paramref name="transform"/>'s coordinates inside <paramref name="parent"/>; its index.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.BorderHole(BlazorNative.Vulkan.QuadInstance@)">
             <summary>A border's hole (x0, y0, x1, y1), where quad.frag covers nothing: its padding box less the inner corners' radii.</summary>
@@ -428,8 +450,11 @@
             pixel whose centre is in the hole is half a pixel or more inside its edges, so the shader covers it with nothing.
             </remarks>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.Extend(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32)">
-            <summary>Adds instance <paramref name="index"/> of <paramref name="kind"/> to the last batch, or starts one where the kind or the texture changes.</summary>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Extend(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            Adds instance <paramref name="index"/> of <paramref name="kind"/> to the last batch, or starts one where the kind,
+            the texture or whether it is under a rounded clip changes.
+            </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.UploadImages">
             <summary>
@@ -452,7 +477,7 @@
             batches. <paramref name="framebuffer"/> is the target's on <paramref name="view"/> for <see cref="P:BlazorNative.Vulkan.UiRenderer.RenderPass"/>, if any.
             </summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.Ensure(BlazorNative.Vulkan.UiRenderer.Slot,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Ensure(BlazorNative.Vulkan.UiRenderer.Slot,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
             <summary>Gives the slot buffers for at least these many instances, replacing outgrown ones (the slot is idle), and points its set at them.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.UploadAtlas(Vortice.Vulkan.VkCommandBuffer,BlazorNative.Vulkan.UiRenderer.Slot)">
