@@ -1,0 +1,325 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.Text</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.Text.OutlineStep">
+            <summary>One drawing step of a glyph outline, in font units: move, line, quadratic curve (through a control point), close.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.OutlineStep.#ctor(BlazorNative.Text.OutlineStepKind,System.Single,System.Single,System.Single,System.Single)">
+            <summary>One drawing step of a glyph outline, in font units: move, line, quadratic curve (through a control point), close.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.GlyphExtents">
+            <summary>A glyph's ink box in font units, y up: left, top, width, and height (negative, downwards), as HarfBuzz reports extents.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.GlyphExtents.#ctor(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>A glyph's ink box in font units, y up: left, top, width, and height (negative, downwards), as HarfBuzz reports extents.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.Font">
+            <summary>
+            A TrueType font (UI-Engine-Plan.md §4.6): its metrics, its character map, advances, and glyph outlines, read
+            from the tables in place. Our own reader; stb_truetype and HarfBuzz are references.
+            </summary>
+            <remarks>
+            The character map is format 12 or format 4 (Unicode); composite glyphs may offset and scale their components, but
+            not match points, which U1's fonts do not use. Outlines are drawn as HarfBuzz draws them, so they compare step
+            for step with its output.
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Text.Font._latin">
+            <summary>The glyphs of the first code points, looked up once each (-1: not yet).</summary>
+        </member>
+        <member name="P:BlazorNative.Text.Font.FamilyName">
+            <summary>The typographic family (name ID 16), else the family (name ID 1), as Windows' English names have them.</summary>
+        </member>
+        <member name="P:BlazorNative.Text.Font.Weight">
+            <summary>OS/2's usWeightClass (400 regular, 700 bold).</summary>
+        </member>
+        <member name="P:BlazorNative.Text.Font.XHeight">
+            <summary>OS/2's sxHeight in font units (version 2 on), else half an em: what <c>vertical-align: middle</c> centres on.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.Name(System.ReadOnlySpan{System.Byte},System.Int32)">
+            <summary>A name record (platform 3, encoding 1, English US) as UTF-16BE text, or null.</summary>
+        </member>
+        <member name="P:BlazorNative.Text.Font.Ascender">
+            <summary>The line metrics in font units, y up (Descender is negative): OS/2's typographic ones when the font asks for them, else hhea's.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.Load(System.Byte[],System.String@)">
+            <summary>The font in <paramref name="data"/>, or null with <paramref name="error"/> when it is not one the reader handles.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.ChooseCmap(System.ReadOnlySpan{System.Byte})">
+            <summary>A Unicode subtable: (3, 10) or (0, 4+) of format 12 first, then (3, 1) or (0, 3) of format 4.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.GlyphFor(System.Int32)">
+            <summary>The glyph for <paramref name="codePoint"/>; 0 (.notdef) when the font has none.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.Advance(System.Int32)">
+            <summary>The glyph's advance width in font units (the last long metric's for glyphs past them, as hmtx defines).</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.Extents(System.Int32)">
+            <summary>The ink box from the glyph's header; zero for a glyph without outline.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.Outline(System.Int32,System.Collections.Generic.List{BlazorNative.Text.OutlineStep})">
+            <summary>Appends the glyph's outline to <paramref name="steps"/>, components of a composite placed and scaled.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.Transform.After(BlazorNative.Text.Font.Transform)">
+            <summary>This transform applied after <paramref name="inner"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Font.DrawContours(System.Collections.Generic.List{System.ValueTuple{System.Single,System.Single,System.Boolean,System.Boolean}},System.Collections.Generic.List{BlazorNative.Text.OutlineStep})">
+            <summary>
+            TrueType contours as move, line and quadratic steps, the way HarfBuzz's glyf path builder walks them: a contour
+            starts at its first on-curve point (or the midpoint of two leading off-curve points), two off-curve points in a
+            row imply an on-curve one between them, and the contour is closed back to its start.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Text.FontTable">
+            <summary>A table of a font file: its tag (big-endian, as in the file) and where it lies.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontTable.#ctor(System.UInt32,System.Int32,System.Int32)">
+            <summary>A table of a font file: its tag (big-endian, as in the file) and where it lies.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.FontFile">
+            <summary>
+            An OpenType font file with TrueType outlines, as far as its table directory: the tables it has and where. The
+            readers of `cmap`, `hmtx`, `glyf` and the layout tables (U1.4) work on <see cref="M:BlazorNative.Text.FontFile.Table(System.UInt32)"/>'s spans.
+            </summary>
+            <remarks>
+            Single fonts only (no collections), and TrueType outlines only (sfnt version 1.0 or 'true'): CFF outlines are
+            refused, since U1's fonts have none. Every table must lie inside the file and match its checksum; `head`'s is
+            taken with its checkSumAdjustment counted as zero, as the OpenType specification defines it.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Text.FontFile.Parse(System.Byte[],System.String@)">
+            <summary>The font file in <paramref name="data"/>, which it keeps; null with <paramref name="error"/> saying why it is not one.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontFile.Table(System.UInt32)">
+            <summary>The table with <paramref name="tag"/>, or an empty span when the font has none (tags are sorted: a binary search).</summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontFile.TableMemory(System.UInt32)">
+            <summary><see cref="M:BlazorNative.Text.FontFile.Table(System.UInt32)"/> as memory, for readers that keep it: a lookup once, not per glyph.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontFile.Checksum(System.ReadOnlySpan{System.Byte},System.Boolean)">
+            <summary>The sum of the table's big-endian 32-bit words, its tail zero-padded.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.FontFace">
+            <summary>A face of a <see cref="T:BlazorNative.Text.FontSet"/>: the font, its family name, weight and whether it is italic.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontFace.#ctor(BlazorNative.Text.Font,System.String,System.Int32,System.Boolean)">
+            <summary>A face of a <see cref="T:BlazorNative.Text.FontSet"/>: the font, its family name, weight and whether it is italic.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.FontSet">
+            <summary>
+            The fonts the engine knows, and the choice of one for a style (UI-Engine-Plan.md §4.6): CSS Fonts §5.2's matching,
+            the family list in order, generic families mapped to the vendored faces, then style, then weight. Also caches
+            shaped runs, which repeat (labels, buttons), bounded.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Text.FontSet.SansSerif">
+            <summary>The families the generic ones stand for: the vendored faces (UI-Engine-Plan.md §4.6).</summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontSet.Load(System.String,System.Collections.Generic.List{System.String})">
+            <summary>Every TrueType file in <paramref name="directory"/>; a file the reader refuses is reported in <paramref name="errors"/> and skipped.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontSet.Match(System.ReadOnlySpan{System.String},System.Int32,System.Boolean)">
+            <summary>
+            The face for <paramref name="families"/> (names, or the generic serif, sans-serif, monospace, system-ui, cursive
+            and fantasy), <paramref name="weight"/> and italic: the first family with a face, its best face by style then
+            weight; the sans-serif family when none has one.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontSet.Better(BlazorNative.Text.FontFace,BlazorNative.Text.FontFace,System.Int32,System.Boolean)">
+            <summary>Style first (the asked-for slant), then CSS Fonts §5.2's weight order.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontSet.WeightRank(System.Int32,System.Int32)">
+            <summary>
+            How well <paramref name="available"/> serves <paramref name="desired"/>, lower being better: 400 tries 500 next,
+            500 tries 400; then lighter weights descending for desired weights up to 500, heavier ascending above it.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Text.FontSet.Shape(BlazorNative.Text.Font,System.String)">
+            <summary>The shaped glyphs of <paramref name="text"/> in <paramref name="font"/>, from the cache when shaped before.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.AtlasEntry">
+            <summary>Where a glyph's mask lies in the atlas: its page, its rectangle, and its placement from the pen.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.AtlasEntry.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>Where a glyph's mask lies in the atlas: its page, its rectangle, and its placement from the pen.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.PixelRect">
+            <summary>A rectangle in pixels.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.PixelRect.#ctor(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>A rectangle in pixels.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.GlyphAtlas">
+            <summary>
+            Glyph masks packed into square 8-bit pages (UI-Engine-Plan.md §4.6, §4.9): shelves of similar heights, filled left
+            to right, a pixel of space around each mask so linear sampling never reaches a neighbour. The renderer uploads each
+            page's dirty rectangle and clears it. Masks are keyed by font, glyph, size and subpixel position.
+            </summary>
+            <remarks>
+            When every page is full the atlas starts again empty (<see cref="P:BlazorNative.Text.GlyphAtlas.Generation"/> changes), and the renderer asks for
+            the glyphs it draws anew: U1's pages hold far more glyphs than a screen shows, so this is rare, and simpler than
+            evicting per glyph.
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Text.GlyphAtlas.ShelfStep">
+            <summary>Heights round up to multiples of this, so a shelf serves glyphs of nearly its height.</summary>
+        </member>
+        <member name="P:BlazorNative.Text.GlyphAtlas.Generation">
+            <summary>Changes each time the atlas starts again empty: entries from before are gone.</summary>
+        </member>
+        <member name="F:BlazorNative.Text.GlyphAtlas.SubpixelSteps">
+            <summary>Subpixel positions: a glyph is rasterised at one of this many offsets within a pixel.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.GlyphAtlas.TakeDirty(System.Int32)">
+            <summary>The page's area written since the renderer last took it, and now clean.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.GlyphAtlas.Get(BlazorNative.Text.Font,System.Int32,System.Single,System.Single)">
+            <summary>
+            The glyph's entry, rasterised and packed on first use; null for a glyph with no ink (a space). The pen's
+            fractional x picks one of <see cref="F:BlazorNative.Text.GlyphAtlas.SubpixelSteps"/> rasterisations.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Text.GlyphAtlas.TryPlace(System.Int32,System.Int32,System.Int32@,System.Int32@,System.Int32@)">
+            <summary>The first shelf of the rounded height with room, else a new shelf on the current page, else a new page.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.GlyphCache">
+            <summary>The glyph port over a <see cref="T:BlazorNative.Text.GlyphAtlas"/>, for the fonts of a <see cref="T:BlazorNative.Text.TextPort"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.GlyphCache.#ctor(BlazorNative.Text.TextPort,BlazorNative.Text.GlyphAtlas)">
+            <summary>The glyph port over a <see cref="T:BlazorNative.Text.GlyphAtlas"/>, for the fonts of a <see cref="T:BlazorNative.Text.TextPort"/>.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.GlyphMask">
+            <summary>A glyph's coverage mask: one byte per pixel, rows top to bottom; placed <see cref="P:BlazorNative.Text.GlyphMask.Left"/> px right and <see cref="P:BlazorNative.Text.GlyphMask.Top"/> px up from the pen.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.GlyphMask.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Byte[])">
+            <summary>A glyph's coverage mask: one byte per pixel, rows top to bottom; placed <see cref="P:BlazorNative.Text.GlyphMask.Left"/> px right and <see cref="P:BlazorNative.Text.GlyphMask.Top"/> px up from the pen.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.GlyphRasterizer">
+            <summary>
+            Rasterises glyph outlines into grayscale coverage masks (UI-Engine-Plan.md §4.6): exact area coverage under the
+            non-zero rule, unhinted, as FreeType's smooth rasteriser makes them (the masks Chromium's text uses with hinting
+            off): FreeType's fixed-point scaling and curve subdivision, then each line's signed area and cover accumulated per
+            pixel and summed along rows, the method of font-rs (MIT; a reference).
+            </summary>
+            <remarks>Reuses its buffers between glyphs; one instance per thread.</remarks>
+        </member>
+        <member name="M:BlazorNative.Text.GlyphRasterizer.Rasterize(BlazorNative.Text.Font,System.Int32,System.Single,System.Single)">
+            <summary>The mask of <paramref name="glyph"/> at <paramref name="pixelsPerEm"/>, its pen at a whole-pixel origin plus <paramref name="subpixelX"/>; null for an empty glyph.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.GlyphRasterizer.Line(System.Single,System.Single,System.Single,System.Single)">
+            <summary>Accumulates a line's signed area and cover into the cells it crosses, row by row (font-rs's line routine).</summary>
+        </member>
+        <member name="T:BlazorNative.Text.Kerning">
+            <summary>
+            A font's pair kerning (UI-Engine-Plan.md §4.6): the GPOS 'kern' feature's pair-adjustment lookups for Latin (or the
+            default script), else the legacy 'kern' table. U1's shaper needs nothing more for the vendored fonts, which have no
+            default ligatures (their GSUB has only ccmp, dlig, locl, subs and sups).
+            </summary>
+            <remarks>Lookup flags (skipping marks) are not applied: U1's text is precomposed Latin, without combining marks.</remarks>
+        </member>
+        <member name="M:BlazorNative.Text.Kerning.KernLookups(System.Byte[])">
+            <summary>The 'kern' feature's lookups in the default language system of 'latn', else 'DFLT', each as its pair-adjustment subtables.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Kerning.Apply(System.Collections.Generic.List{BlazorNative.Text.ShapedGlyph})">
+            <summary>Adjusts the advances (and offsets) of <paramref name="glyphs"/> for each kerning lookup in turn.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.Kerning.ApplyKernTable(System.Collections.Generic.List{BlazorNative.Text.ShapedGlyph})">
+            <summary>The legacy 'kern' table, format 0 horizontal subtables: pairs sorted by (left, right).</summary>
+        </member>
+        <member name="T:BlazorNative.Text.LineBreakClass">
+            <summary>UAX #14's line-break classes, numbered as ICU numbers them.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.LineBreakData">
+            <summary>The line-break data of one code point (generated: LineBreakData.g.cs).</summary>
+        </member>
+        <member name="F:BlazorNative.Text.LineBreakData.Starts">
+            <summary>Where each run of equal values starts, and its value: the class in the low six bits, then the flags.</summary>
+        </member>
+        <member name="F:BlazorNative.Text.LineBreakData.DirectLimit">
+            <summary>Below this, a direct table: Latin, Greek, Cyrillic and the common punctuation and symbols.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.LineBreakData.Search(System.Int32)">
+            <summary>The last range starting at or before <paramref name="codePoint"/>; written out, as Array.BinarySearch's comparer is not devirtualised under os.net's JIT.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.BreakOpportunity">
+            <summary>A place a line may end: before the UTF-16 index <see cref="P:BlazorNative.Text.BreakOpportunity.Position"/>; mandatory after a line break character.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.BreakOpportunity.#ctor(System.Int32,System.Boolean)">
+            <summary>A place a line may end: before the UTF-16 index <see cref="P:BlazorNative.Text.BreakOpportunity.Position"/>; mandatory after a line break character.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.LineBreaker">
+            <summary>
+            Line-break opportunities by Unicode's line breaking algorithm, UAX #14 (UI-Engine-Plan.md §4.6), its rules LB1 to
+            LB31 in order, with the data of engine/tools/gen-unicode.py. Checked against ICU, which Chromium breaks lines with.
+            </summary>
+            <remarks>
+            Without tailoring, and without dictionaries: South East Asian scripts (class SA) break only where the rules allow,
+            not between words, until a dictionary comes with complex scripts.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Text.LineBreaker.FindBreaks(System.ReadOnlySpan{System.Char},System.Collections.Generic.List{BlazorNative.Text.BreakOpportunity})">
+            <summary>The opportunities in <paramref name="text"/>, in order; the start and end of the text are not among them.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.LineBreaker.Context.Resolve(System.Int32)">
+            <summary>LB1: ambiguous, surrogate and unknown are AL; SA is CM when a mark, else AL; CJ is NS.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.LineBreaker.Context.At(System.Int32)">
+            <summary>The class at <paramref name="i"/> as LB9 sees it: an absorbed mark is its base.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.LineBreaker.Context.BeforeSpaces(System.Int32)">
+            <summary>The index of the last character before <paramref name="i"/> that is not a space (nor a mark on one), or -1.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.LineBreaker.Context.Previous(System.Int32)">
+            <summary>The previous character's index, counting a base and its absorbed marks as one.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.LineBreaker.Context.Base(System.Int32,BlazorNative.Text.LineBreakClass)">
+            <summary>An aksara base of LB28a: AK, AS or the dotted circle.</summary>
+        </member>
+        <member name="T:BlazorNative.Text.ShapedGlyph">
+            <summary>
+            A shaped glyph: the glyph, the UTF-16 index of the first character it came from (its cluster), its advance and its
+            offset, in font units (y up).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Text.ShapedGlyph.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            A shaped glyph: the glyph, the UTF-16 index of the first character it came from (its cluster), its advance and its
+            offset, in font units (y up).
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Text.Shaper">
+            <summary>
+            U1's shaper (UI-Engine-Plan.md §4.6): a run of one font, Latin, left to right, shaped as HarfBuzz shapes it with
+            its default features for the vendored fonts: characters to glyphs, advances, then pair kerning. Complex scripts
+            come later through a HarfBuzz or HarfRust port.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Text.TextPort">
+            <summary>The text port (UI-Engine-Plan.md §4.6) over a <see cref="T:BlazorNative.Text.FontSet"/>: matching, metrics, shaping and line breaks.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.TextPort.MatchFont(BlazorNative.Css.FontFamily[],System.Int32,System.Boolean)">
+            <summary>Matches by family list, weight and slant, remembered per list (computed styles share their lists, so a reference identifies one).</summary>
+        </member>
+        <member name="T:BlazorNative.Text.TextPort.MatchKeyComparer">
+            <summary>Family lists by reference: equal lists in different styles only cost a second match.</summary>
+        </member>
+        <member name="M:BlazorNative.Text.TextPort.Metrics(System.Int32,System.Single)">
+            <summary>
+            Ascent, descent and line gap rounded to whole pixels, as Chromium's SimpleFontData rounds Skia's metrics; a
+            descent rounded down takes a pixel from the ascent, so the glyphs below the baseline fit (found by probing).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Text.TextPort.Shape(System.Int32,System.Single,System.ReadOnlySpan{System.Char},System.Collections.Generic.List{BlazorNative.Layout.TextGlyph})">
+            <summary>Shapes through a cache per font keyed by the text (a layout shapes the same runs every pass); a hit allocates nothing.</summary>
+        </member>
+        <member name="F:BlazorNative.Text.TextPort.MaxCachedRuns">
+            <summary>Runs kept per font; past this the cache starts again (a page's distinct runs number in the thousands).</summary>
+        </member>
+        <member name="M:BlazorNative.Text.TextPort.FindBreaks(System.ReadOnlySpan{System.Char},System.Collections.Generic.List{System.ValueTuple{System.Int32,System.Boolean}})">
+            <summary>Breaks through a cache keyed by the text, as <see cref="M:BlazorNative.Text.TextPort.Shape(System.Int32,System.Single,System.ReadOnlySpan{System.Char},System.Collections.Generic.List{BlazorNative.Layout.TextGlyph})"/>: they depend on nothing else.</summary>
+        </member>
+    </members>
+</doc>

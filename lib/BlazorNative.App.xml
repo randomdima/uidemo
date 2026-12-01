@@ -1,0 +1,458 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.App</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.App.GpuTimes">
+            <summary>
+            The GPU's time for a run of frames (Performance-Plan.md P12), from the renderer's timestamps: each frame's is read some
+            frames later, so <see cref="M:BlazorNative.App.GpuTimes.Take"/> after every frame gathers all but the last few. Allocates nothing per frame.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.GpuTimes.#ctor(BlazorNative.Vulkan.UiRenderer,System.Int32)">
+            <summary>Starts timing <paramref name="renderer"/>'s frames, for up to <paramref name="frames"/> of them.</summary>
+        </member>
+        <member name="P:BlazorNative.App.GpuTimes.Supported">
+            <summary>False where the device's queue has no timestamps: nothing is gathered.</summary>
+        </member>
+        <member name="M:BlazorNative.App.GpuTimes.Take">
+            <summary>Gathers the frame whose time was read since the last call, if any.</summary>
+        </member>
+        <member name="P:BlazorNative.App.GpuTimes.Median">
+            <summary>The frames' median, as the time a frame takes: what <see cref="M:BlazorNative.App.GpuTimes.Summary"/> leads with.</summary>
+        </member>
+        <member name="M:BlazorNative.App.GpuTimes.Summary">
+            <summary>"median M ms (p90 P, clear C)", the clear's median apart; why there is none, if none.</summary>
+        </member>
+        <member name="T:BlazorNative.App.UiPage">
+            <summary>A document with its stylesheets, styled, laid out and painted at a viewport's size on demand.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.#ctor(System.String,BlazorNative.Text.TextPort,BlazorNative.Text.GlyphCache)">
+            <summary>Loads the document at <paramref name="path"/>; the text port and glyph cache are shared by every page a viewer shows.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.#ctor(System.String,System.String,BlazorNative.Text.TextPort,BlazorNative.Text.GlyphCache)">
+            <summary>
+            A document from <paramref name="markup"/> (an app's UI written in code), as if it were the file <paramref name="path"/>:
+            linked stylesheets and images resolve beside it.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.CanvasOpaque">
+            <summary>
+            Whether the page's canvas is drawn opaque, as of its last update (Performance-Plan.md P16): its background (the
+            root's, else the body's, as CSS Backgrounds 3 §2.11.2 propagates it) has no alpha, or it has none and the canvas is
+            filled white. False before the page is first styled.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.BeforeFrame">
+            <summary>Called on the UI thread before each frame is brought up to date: work queued for the page (Razor's dispatcher).</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.WhileSuspended">
+            <summary>
+            Called on the UI thread on each pass while the window is suspended (<see cref="P:BlazorNative.Platform.UiPlatform.Suspended"/>), in place of
+            <see cref="P:BlazorNative.App.UiPage.BeforeFrame"/>: work queued for the page, without what waits for a frame (Razor's frame callbacks).
+            </summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.WantsFrame">
+            <summary>
+            Asks the host for a frame though nothing changed yet: work waits for the next frame (a component's frame callback).
+            The host then waits no longer than a display interval.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.Interaction">
+            <summary>What drives the page: its input, focus, scrolling and editing.</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.Platform">
+            <summary>The platform the page is shown on, once the host shows it; null before (and for a page drawn off screen).</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.Fragment">
+            <summary>The fragment the page was loaded with (<c>page.html#id</c>), whose element becomes <c>:target</c>; null without one.</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.Viewport">
+            <summary>The size the page asks to be seen at (its bn-viewport), if any.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.Render(BlazorNative.Vulkan.UiRenderer,System.Int32,System.Int32,System.String)">
+            <summary>
+            Brings the renderer up to date with the page at this size; false when nothing changed. <paramref name="app"/>: print
+            what each stage cost, with its bytes and counters when <see cref="T:BlazorNative.PerformanceDiagnostics"/> are on.
+            </summary>
+        </member>
+        <member name="E:BlazorNative.App.UiPage.Presented">
+            <summary>
+            A frame after the first was presented (System-UI-Plan.md U5.6): its stages' times, and its whole time on the app
+            thread from the update to the present, in milliseconds. Raised on the UI thread.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.LastInstancesBytes">
+            <summary>What the last <see cref="M:BlazorNative.App.UiPage.Render(BlazorNative.Vulkan.UiRenderer,System.Int32,System.Int32,System.String)"/>'s instance rebuild allocated on this thread, in bytes; 0 without <see cref="T:BlazorNative.PerformanceDiagnostics"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.LayoutCountersText(BlazorNative.Layout.LayoutCounters)">
+            <summary>
+            A layout pass's counters (Performance-Plan.md P0) as one line: with its allocations, or with per-box counts when they
+            were kept, whose dictionary would skew the allocations.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.MeasureFrames(BlazorNative.Vulkan.UiRenderer,BlazorNative.Vulkan.UiScreen,System.Int32,System.String)">
+            <summary>
+            Steady frames: the page painted again into its display list, the renderer's instances rebuilt and a frame
+            presented, <paramref name="frames"/> times after as many to warm up; the app thread's time and allocations per frame.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.MeasureGpuByKind(BlazorNative.Vulkan.UiRenderer,System.Action,System.Int32,System.String)">
+            <summary>
+            The GPU's time per frame by what it draws (Performance-Plan.md P12): the median over <paramref name="frames"/> frames
+            drawing nothing (the clear alone), each kind of command alone, and all of them. A kind the list lacks is left out.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.ElementAt(System.Int32,System.Int32)">
+            <summary>The element under a screen pixel, as a selector would name it (<c>div#id.class</c>); "nothing" when none is.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.MeasureChanges(BlazorNative.Vulkan.UiRenderer,System.Int32,System.Int32,System.Func{System.Double},System.Int32,System.String,System.String)">
+            <summary>
+            The change paths (Interaction-Plan.md U3.0): the element under the viewport's middle gets a paint-only change (its
+            background), a layout change (its left padding) and, when its first child is text, a text change (Performance-Plan.md
+            P13: a row of a long list), <paramref name="changes"/> times each after as many to warm up, the element scrolled into view first when it is out of it;
+            what each stage and the frame cost per change, and what a change allocates on this thread. Then the paint-only change
+            made by a click handler (Components-Plan.md §4.6): a press and release over the element, dispatched to a listener on
+            it, which toggles the background as a class whose rule sets a colour would.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiPage.WarmUp(System.Action{System.Int32})">
+            <summary>
+            Repeats <paramref name="step"/> for half a second before a measurement: by then the code it runs is compiled at its
+            last tier, which a fixed count of steps does not ensure once they are fast (Performance-Plan.md P15).
+            </summary>
+        </member>
+        <member name="T:BlazorNative.App.UiInput">
+            <summary>
+            The page's input (Input-Plan.md I5; Interaction-Plan.md U3.1), as the platform delivers it: pointer events go to the
+            page's <see cref="T:BlazorNative.Interaction"/>, moves coalesced to the last of a batch, so hover and active styles follow them; clicks
+            are reported with the element they went to; the cursor's image follows the CSS <c>cursor</c> under the pointer.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.SetPage(BlazorNative.App.UiPage)">
+            <summary>Input goes to <paramref name="page"/> from now on, with its fragment's element as <c>:target</c>.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.Detach">
+            <summary>Stops listening to the page's interaction, which outlives this input (the page is shown again after a device loss).</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiInput.Frame">
+            <summary>The window's frame the app draws, which input reaches the page through; null when the system draws it.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.Settle">
+            <summary>After a frame: a newly loaded page's fragment becomes its target, scrolled into view, now that it is laid out.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.TakeNavigation">
+            <summary>A link followed (an href) or a step through the history (Alt+Left: -1, Alt+Right: +1) since the last call.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.Process(System.Int32)">
+            <summary>Waits up to <paramref name="milliseconds"/> for input and handles what came; false when the platform has nothing to wait on.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.RevealFocus">
+            <summary>
+            After the page was laid out at a new size: the focused text control scrolled back into view if the size came with a
+            keyboard (an on-screen one shrinks the window); whether anything was scrolled.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.App.UiInput.OldestInput">
+            <summary>The timestamp (Stopwatch ticks) of the oldest input not yet shown in a frame; 0 when none.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.Tick">
+            <summary>The caret's blink: milliseconds until the page next changes by itself, or -1 when it does not.</summary>
+        </member>
+        <member name="T:BlazorNative.App.FrameTimings">
+            <summary>
+            What frames cost (Interaction-Plan.md U3.7): the app thread's time from bringing the page up to date to the present
+            call's return, and for frames that showed input, the time from the oldest such input's timestamp (when the input service
+            took it) to that present. Kept in arrays made up front, so measuring allocates nothing; reported at the end.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.App.UiSession">
+            <summary>
+            The viewer's documents (Interaction-Plan.md §4.5): the one shown, and the history behind and ahead of it. Links load
+            relative to the current document; a document that cannot be loaded is reported and nothing changes.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiSession.#ctor(BlazorNative.App.UiPage,System.String)">
+            <summary>
+            The viewer's documents (Interaction-Plan.md §4.5): the one shown, and the history behind and ahead of it. Links load
+            relative to the current document; a document that cannot be loaded is reported and nothing changes.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiSession.Go(System.Int32)">
+            <summary>Back (-1) or forward (+1) through the history; null at its end.</summary>
+        </member>
+        <member name="T:BlazorNative.App.FrameCosts">
+            <summary>What one frame cost on the app thread, in milliseconds (<see cref="E:BlazorNative.App.UiPage.Presented"/>); layout 0 for a paint-only one.</summary>
+        </member>
+        <member name="M:BlazorNative.App.FrameCosts.#ctor(System.Double,System.Double,System.Double,System.Double,System.Double)">
+            <summary>What one frame cost on the app thread, in milliseconds (<see cref="E:BlazorNative.App.UiPage.Presented"/>); layout 0 for a paint-only one.</summary>
+        </member>
+        <member name="T:BlazorNative.App.UiHost">
+            <summary>
+            An app's UI, full screen (Components-Plan.md §4.1, U4.1): the loop that takes input, applies it to the page, brings the
+            page up to date, and presents a frame only when something changed, or every frame while something moves, until the
+            time is up or the app is asked to stop. Links load other documents through a <see cref="T:BlazorNative.App.UiSession"/>.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.App.UiHost.AppDirectoryData">
+            <summary>The AppContext data a host whose app's files are not beside it (an Android APK's) sets to their directory.</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiHost.AppDirectory">
+            <summary>The directory the app's files are in: its fonts, its documents' base.</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiHost.DefaultFonts">
+            <summary>The fonts directory beside the app.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.LoadText(System.String)">
+            <summary>The text port and glyph cache every page of a process shares.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.OpenPlatform(System.String,System.Int32,System.Int32,System.String@)">
+            <summary>
+            The platform this process runs on (Cross-Platform-Plan.md §4), with its window open: os.net where its kernel says so
+            (<see cref="F:BlazorNative.Platform.UiPlatform.OsNetSystemData"/>; its framework is otherwise linux-x64's), else Windows, else a Wayland
+            session. Null with the reason when there is none (no display).
+            </summary>
+            <remarks>
+            Every platform is found by name (<see cref="P:BlazorNative.App.UiHost.PlatformName"/>, <see cref="M:BlazorNative.App.UiHost.PlatformType(System.String,System.Boolean@)"/>), so an app carries only the
+            platforms it is deployed with; os.net's ships with os.net, not here.
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.App.UiHost.FindsPlatformSwitch">
+            <summary>
+            The switch a host packed for one platform turns off (an APK, <c>RuntimeHostConfigurationOption Trim="true"</c>), with
+            <see cref="P:BlazorNative.App.UiHost.PlatformFactory"/> set: trimming then drops the search by name.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.App.UiHost.PlatformFactory">
+            <summary>Makes the platform, for a host packed for one platform; null: it is found by name.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.CreatePlatform(System.String@)">
+            <summary>The platform this process runs on, not yet open; null with the reason when there is none.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.PlatformType(System.String,System.Boolean@)">
+            <summary>
+            The platform named <paramref name="name"/>, <c>BlazorNative.Platform.{name}.{name}Platform</c>, when its assembly is
+            beside the app; null when it is not, or no platform has that name (<paramref name="known"/> false).
+            </summary>
+            <remarks>
+            Each name is a constant, so trimming and NativeAOT keep every platform the app's build references, with its
+            constructor, and the choice stays at run time (Cross-Platform-Plan.md §9, 2026-12-01). A platform not in the build
+            (os.net's, Android's on the desktop) is null there.
+            </remarks>
+        </member>
+        <member name="P:BlazorNative.App.UiHost.PlatformName">
+            <summary>The platform's name: OsNet on os.net, else the desktop's (<see cref="P:BlazorNative.App.UiHost.DesktopPlatform"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiHost.DesktopPlatform">
+            <summary>
+            The desktop platform's name: Win32 on Windows; Android there; on Linux Wayland in a Wayland session, else X11 with an X
+            server; else null. BLAZOR_NATIVE_PLATFORM names one instead (X11 under a Wayland session's XWayland).
+            </summary>
+        </member>
+        <member name="F:BlazorNative.App.UiHost.DisplayIntervalMilliseconds">
+            <summary>
+            How long a frame callback waits for its frame when nothing else asks for one and no frame is waiting for the display
+            (else that frame's signal paces it): a 60 Hz display's interval.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.App.UiHost.IdleWaitMilliseconds">
+            <summary>How long the loop waits for input when nothing else asks for a frame: an idle page wakes four times a second.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.PassWait(BlazorNative.DocumentView,System.Int32,System.Boolean,System.Boolean,System.Int32)">
+            <summary>
+            How long a pass of the loop waits for input, in milliseconds: until the caret blinks (<paramref name="blink"/>, -1
+            for none) or the idle wait ends; on a <paramref name="visible"/> screen while something animates, until a frame can
+            show something new (<see cref="P:BlazorNative.Animation.Animations.NextFrameMilliseconds"/>: 0 while a value moves), so a delay or
+            a value that does not move waits rather than spins (Performance-Plan.md P1); a display interval at most when the page
+            <paramref name="wantsFrame"/>. A frame wanted sooner than the display can take one waits for the display
+            (<paramref name="displayWait"/>, <see cref="P:BlazorNative.Platform.UiPlatform.FrameWaitMilliseconds"/>; its signal ends the wait early).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.PassWait(BlazorNative.Platform.UiPlatform,BlazorNative.DocumentView,System.Int32,System.Boolean,System.Boolean)">
+            <summary>
+            A pass's wait on <paramref name="platform"/> (<see cref="M:BlazorNative.App.UiHost.PassWait(BlazorNative.DocumentView,System.Int32,System.Boolean,System.Boolean,System.Int32)"/>): while the
+            window is suspended, neither animations nor frame callbacks nor the display shorten or lengthen it (Performance-Plan.md P14).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.MayDraw(BlazorNative.Platform.UiPlatform,BlazorNative.App.UiPage)">
+            <summary>
+            After a pass took its input: whether it may go on to a frame. Not while the window is suspended, when the page's
+            queued work runs (<see cref="P:BlazorNative.App.UiPage.WhileSuspended"/>) and its frame callbacks wait for it to be shown (P14); not while
+            the display has not taken the last frame, when the input went to the page and the frame and its callbacks wait (P8).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.WindowSize(BlazorNative.App.UiPage)">
+            <summary>The size a window opens at: the page's bn-viewport, else 1280×800.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.Run(System.String,BlazorNative.App.UiPage,System.Int32,System.String,System.Boolean)">
+            <summary>
+            Shows <paramref name="page"/> on the platform's screen or window (Cross-Platform-Plan.md §4) for
+            <paramref name="seconds"/> (0: until the app is asked to stop), with a new device; a device lost once is made anew.
+            Returns the exit code: 0, or 3 when there is no display or Vulkan failed.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.OpenScreen(BlazorNative.Platform.UiPlatform,BlazorNative.Vulkan.UiDevice,BlazorNative.Vulkan.UiRenderer,System.Boolean,System.String@)">
+            <summary>The screen on <paramref name="platform"/>'s surface, at its window's size; null with the reason when there is none.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.Show(System.String,BlazorNative.Platform.UiPlatform,BlazorNative.Vulkan.UiDevice,BlazorNative.Vulkan.UiRenderer,BlazorNative.Vulkan.UiScreen,BlazorNative.App.UiPage,System.Int32,System.Threading.CancellationToken,System.Action{BlazorNative.App.UiPage},System.Boolean)">
+            <summary>
+            The loop on a screen already made: the first frame, then <paramref name="afterFirstFrame"/> (htmlview's
+            measurements), then frames on change until the time is up or <paramref name="stopping"/>. Reports frames, allocation
+            per frame past the first second, and frame and input timings.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.Present(BlazorNative.Platform.UiPlatform,BlazorNative.Vulkan.UiScreen,System.Boolean)">
+            <summary>Presents a frame, telling the platform before and after so it can pace the next by the display; the app thread's milliseconds.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.SinceStart">
+            <summary>
+            How long ago the process started: on os.net its uptime, which its suite reads as time since boot; elsewhere from the
+            process's start time, since the machine's uptime says nothing about the app there.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.Fit(BlazorNative.Platform.UiPlatform,BlazorNative.App.UiWindowFrame,BlazorNative.Vulkan.UiScreen,BlazorNative.App.UiPage)">
+            <summary>
+            Asks the screen for the window's size, with the frame the app draws if any; the page's size inside that frame, else
+            null: the page fills the screen.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.Report(System.String,System.Diagnostics.Stopwatch,System.Int32,System.Int64,System.Int32,BlazorNative.App.FrameTimings)">
+            <summary>The loop's frames, allocation per frame past the first second, and frame and input timings; however it ended (a lost screen too).</summary>
+        </member>
+        <member name="T:BlazorNative.App.UiMetrics">
+            <summary>
+            A line on the app's performance every <c>BLAZOR_NATIVE_METRICS</c> seconds while it draws (off when unset), for a device
+            with no debugger: frames and their stages on the app thread, the wait for a swapchain image (the display's pace, or a
+            busy GPU), input to presented, allocation, the GC's collections and pauses, the JIT's methods and time (all threads', and
+            the app thread's: background tiering does not stall frames), the GPU's time per frame (timestamps, where the queue has
+            them: Performance-Plan.md P12), and the process's CPU. The Android APK sets it.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiMetrics.FirstFrame(System.String)">
+            <summary>What the time from the process's start to the first frame was: the start-up a person waits through.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiMetrics.Frame(BlazorNative.App.FrameCosts,System.Double,System.Int64,System.Int64,BlazorNative.Vulkan.UiRenderer)">
+            <param name="renderer">Gives the GPU's time of a frame some frames back, once its timestamps are read.</param>
+        </member>
+        <member name="M:BlazorNative.App.UiMetrics.Tick(System.Int32,System.Int32)">
+            <summary>Prints the line once the interval is over, if anything was drawn or compiled in it.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiMetrics.Stats(System.Collections.Generic.List{System.Double})">
+            <summary>Median, p90 and max in milliseconds.</summary>
+        </member>
+        <member name="T:BlazorNative.App.UiStartup">
+            <summary>
+            The process's way to its first frame by phase (Performance-Plan.md P9): each phase's milliseconds and the app thread's
+            JIT time inside them, printed once with the first frame. A phase is marked where it ends; the first runs from the
+            process's start to the first mark.
+            </summary>
+            <remarks>
+            The process's start time is the kernel's, in clock ticks (10 ms on Linux), so the first phase is that coarse; the
+            others are <see cref="T:System.Diagnostics.Stopwatch"/>'s. On os.net the first phase runs from boot, as its suite reads it.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.App.UiStartup.Mark(System.String)">
+            <summary>Ends the phase <paramref name="name"/> now; nothing once the first frame was reported.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiStartup.FirstFrame(System.String,System.String)">
+            <summary>
+            Ends the last phase and prints, as <paramref name="app"/>, the time to the first frame with its phases and the JIT's
+            methods and time on all threads; once a process.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiStartup.SinceStartMilliseconds">
+            <summary>How long ago the process started: on os.net its uptime; elsewhere from the process's start time.</summary>
+        </member>
+        <member name="T:BlazorNative.App.UiSystemCheck">
+            <summary>
+            The startup check of what an app's UI needs from the machine (Cross-Platform-Plan.md §9): a display (the platform's own
+            requirements), the fonts, and Vulkan with a GPU the renderer can use. What is missing is printed with how to get it,
+            for the OS and Linux distribution this runs on; with BLAZOR_NATIVE_CHECK=1, everything found is printed too. os.net
+            (<see cref="F:BlazorNative.Platform.UiPlatform.OsNetSystemData"/>) provides its display and Vulkan itself, and is not checked.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.App.UiSystemCheck.Result">
+            <summary>What the check allows: a window (or the screen), and Vulkan to draw with.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiSystemCheck.Result.#ctor(System.Boolean,System.Boolean)">
+            <summary>What the check allows: a window (or the screen), and Vulkan to draw with.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiSystemCheck.Begin(System.Boolean)">
+            <summary>
+            Starts the check on another thread, for <see cref="M:BlazorNative.App.UiSystemCheck.Run(System.String,System.Boolean)"/> to take: its Vulkan probe loads and starts the GPU drivers
+            (20–30 ms), which can overlap the app loading its fonts and page (Performance-Plan.md P9). Nothing on os.net.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiSystemCheck.Run(System.String,System.Boolean)">
+            <summary>The check, begun here unless <see cref="M:BlazorNative.App.UiSystemCheck.Begin(System.Boolean)"/> began it; prints what is missing, as <paramref name="app"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiSystemCheck.Evaluate(BlazorNative.Vulkan.VulkanSupport,System.Boolean,System.Boolean,BlazorNative.Platform.LinuxPackages.Family)">
+            <summary>What <paramref name="support"/> means for the renderer, with fixes for Windows or the Linux <paramref name="family"/>.</summary>
+        </member>
+        <member name="T:BlazorNative.App.UiWindowFrame">
+            <summary>
+            A window's frame drawn by the app where the system draws none (Cross-Platform-Plan.md X4; GNOME's Wayland): a title bar
+            with the title and minimise, maximise and close buttons, and around a floating window a shadow its edges resize from.
+            It is a document of its own, drawn under the page with the page's origin at <see cref="P:BlazorNative.App.UiWindowFrame.Content"/>. As the input sink it
+            keeps the frame's input and passes the page's on, moved to the page's coordinates.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.App.UiWindowFrame.Margin">
+            <summary>The shadow around a floating window, outside its geometry; only its inner <see cref="F:BlazorNative.App.UiWindowFrame.OuterGrip"/> pixels take the pointer.</summary>
+        </member>
+        <member name="F:BlazorNative.App.UiWindowFrame.OuterGrip">
+            <summary>How far outside and inside a floating window's visible edge the edge is grabbed to resize it.</summary>
+        </member>
+        <member name="F:BlazorNative.App.UiWindowFrame.InnerGrip">
+            <summary>How far outside and inside a floating window's visible edge the edge is grabbed to resize it.</summary>
+        </member>
+        <member name="F:BlazorNative.App.UiWindowFrame.CornerGrip">
+            <summary>How far along an edge from a corner a grab resizes both ways.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiWindowFrame.#ctor(BlazorNative.Platform.UiPlatform,BlazorNative.Platform.IUiInputSink,BlazorNative.Text.TextPort,BlazorNative.Text.GlyphCache,System.Boolean)">
+            <param name="page">Where the page's input goes.</param>
+            <param name="translucent">The surface blends with what is behind it: a floating window has a shadow.</param>
+        </member>
+        <member name="P:BlazorNative.App.UiWindowFrame.Surface">
+            <summary>The surface's size: the window's with its shadow.</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiWindowFrame.Window">
+            <summary>The window's rectangle in the surface.</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiWindowFrame.Content">
+            <summary>The page's rectangle in the surface: the window below the title bar.</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiWindowFrame.Cursor">
+            <summary>The cursor the frame shows where the pointer is; null where the page's shows.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiWindowFrame.Layout(System.Boolean)">
+            <summary>
+            Lays the frame out for the window's size and state, and tells the platform where the window is in the surface and
+            what of it is opaque: none unless <paramref name="pageOpaque"/> (<see cref="P:BlazorNative.App.UiPage.CanvasOpaque"/>).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiWindowFrame.Render(BlazorNative.Vulkan.UiRenderer)">
+            <summary>Brings the renderer's frame up to date with the layout and the state; false when nothing changed.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiWindowFrame.Update">
+            <summary>Brings the frame's document up to date with the layout and the state; false when nothing changed.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiWindowFrame.OpaqueRegion(System.ValueTuple{System.Int32,System.Int32},System.Int32,System.Boolean)">
+            <summary>
+            The surface's opaque part (<see cref="M:BlazorNative.Platform.UiPlatform.SetOpaqueRegion(System.Nullable{BlazorNative.Paint.PixelRect})"/>): none when the page is not drawn opaque; else,
+            with a shadow <paramref name="margin"/>, the window inside it below its rounded top corners (the title bar's rows
+            beside them are left out; the bottom corners are square, W14); without one, all of the surface.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiWindowFrame.EdgesAt(System.Int32,System.Int32)">
+            <summary>
+            The edges a press at a surface point would resize: those whose grip, across the visible edge, it is in (on an opaque
+            surface, with no shadow to grab, the grip is all inside); none on a window that is not floating.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiWindowFrame.Markup(System.String)">
+            <summary>The frame's document: Adwaita's colours and sizes, and a shadow that stays inside the <see cref="F:BlazorNative.App.UiWindowFrame.Margin"/>.</summary>
+        </member>
+    </members>
+</doc>

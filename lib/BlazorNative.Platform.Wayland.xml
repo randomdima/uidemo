@@ -1,0 +1,170 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.Platform.Wayland</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.Platform.Wayland.WlMessage">
+            <summary>libwayland-client's <c>struct wl_message</c>.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.WlInterface">
+            <summary>libwayland-client's <c>struct wl_interface</c>: what the library checks requests and decodes events by.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.WlArray">
+            <summary>libwayland-client's <c>struct wl_array</c>.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.Wl">
+            <summary>
+            libwayland-client by P/Invoke. Requests go through <c>wl_proxy_marshal_array_flags</c>: the per-request helpers in the
+            protocol headers are <c>static inline</c>, not exported. Arguments are <c>union wl_argument</c>s, eight bytes each.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.Wl.Request(System.Void*,System.UInt32,BlazorNative.Platform.Wayland.WlInterface*,System.ReadOnlySpan{System.Int64},System.UInt32,System.UInt32)">
+            <summary>A request on <paramref name="proxy"/>; with <paramref name="created"/>, the new object it makes, at the proxy's version.</summary>
+            <remarks>The library writes the new object into its argument, so the arguments are copied: constant spans are read-only data.</remarks>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.Wl.Destroy(System.Void*,System.UInt32)">
+            <summary>A destructor request: the proxy is destroyed with it.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.Wl.Core(System.String)">
+            <summary>One of libwayland-client's own interfaces (<c>wl_compositor_interface</c>…), which it exports as data.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.Wl.Utf8(System.String)">
+            <summary>A NUL-terminated UTF-8 copy that lives as long as the process (interface tables, request strings once).</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.Protocols">
+            <summary>
+            The interfaces of the non-core protocols used, as libwayland's tables in native memory, written from the published
+            protocols (xdg-shell, cursor-shape-v1, xdg-decoration-unstable-v1) at the versions bound. A message's types have one
+            entry per argument: for object and new_id arguments the interface named in order (core ones are libwayland's), else null.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.Protocols.Named(System.String)">
+            <summary>An interface by name: ours, libwayland's core ones, or null for one not used (a tablet's).</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.Xkb">
+            <summary>libxkbcommon by P/Invoke: keymaps from the compositor's text, and the keyboard's state.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.Xkb.RuleNames">
+            <summary>xkb_rule_names: the RMLVO a keymap is compiled from; null fields take the defaults.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.Libc">
+            <summary>The few libc calls the wait and the keymap need.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.WaylandKeys">
+            <summary>What evdev buttons (linux/input-event-codes.h), cursors, window states and event times mean to Wayland; keysyms are <see cref="T:BlazorNative.Platform.Keysyms"/>.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandKeys.XdgShellVersion">
+            <summary>The highest xdg-shell version understood: 6 adds the <c>suspended</c> state, 7 the constrained ones (ignored).</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandKeys.StateOf(System.UInt32)">
+            <summary>A window state of <c>xdg_toplevel.configure</c>'s list as the engine's; None for one it does not use (constrained edges).</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandKeys.ButtonOf(System.UInt32)">
+            <summary>The DOM's number for an evdev button (BTN_LEFT…); -1 for one the engine has none for.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandKeys.ShapeOf(BlazorNative.Platform.UiCursor)">
+            <summary>cursor-shape-v1's <c>wp_cursor_shape_device_v1.shape</c> for a cursor; 0 for none (hidden).</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandKeys.AxisPerNotch">
+            <summary>Wayland's axis values per wheel notch (the compositor's for a wheel; smooth scrolling accumulates them).</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandKeys.MaxEventAgeMilliseconds">
+            <summary>How old an event's time may say it is before it is taken for another clock than ours: then the event is dated when dispatched.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandKeys.TimestampOf(System.UInt32,System.Int64,System.Int64)">
+            <summary>
+            When an input event with Wayland's <paramref name="eventMilliseconds"/> happened, in <see cref="T:System.Diagnostics.Stopwatch"/>
+            ticks (<paramref name="frequency"/> a second), given <paramref name="now"/> in them; <paramref name="now"/> when its
+            time is in the future or older than <see cref="F:BlazorNative.Platform.Wayland.WaylandKeys.MaxEventAgeMilliseconds"/>.
+            </summary>
+            <remarks>
+            The protocol leaves the times' base undefined; compositors (Mutter, KWin, wlroots) take CLOCK_MONOTONIC in
+            milliseconds, which <see cref="T:System.Diagnostics.Stopwatch"/> reads on Linux. The times are 32-bit, so they wrap
+            every 49.7 days: the age is taken modulo 2³².
+            </remarks>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.WaylandPlatform">
+            <summary>
+            A Wayland window (Cross-Platform-Plan.md X1): an xdg-shell toplevel whose <c>wl_surface</c> Vulkan presents to, sized by
+            the compositor's configures; the first seat's pointer and keyboard (keymaps through xkbcommon, repeat done here from
+            <c>repeat_info</c>); cursor shapes where cursor-shape-v1 is offered; server-side decorations where xdg-decoration is,
+            else <see cref="P:BlazorNative.Platform.Wayland.WaylandPlatform.DrawsNoFrame"/> and the app draws them, moving and resizing through xdg_toplevel. Presented with
+            MAILBOX and paced by frame callbacks (<see cref="P:BlazorNative.Platform.Wayland.WaylandPlatform.FrameWaitMilliseconds"/>); nothing is drawn while the compositor says
+            the window is suspended (<see cref="F:BlazorNative.Platform.UiWindowState.Suspended"/>).
+            Every event is dispatched on the UI thread, inside <see cref="M:BlazorNative.Platform.Wayland.WaylandPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/> (or <see cref="M:BlazorNative.Platform.Wayland.WaylandPlatform.Open(System.String,System.Int32,System.Int32)"/>'s round trips); listeners
+            reach the one platform of the process through a static.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._wakeFd">
+            <summary>An eventfd polled with the display's, which <see cref="M:BlazorNative.Platform.Wayland.WaylandPlatform.WakeWait"/> makes readable; -1 when there is none.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.Wayland.WaylandPlatform.PrefersMailbox">
+            <summary>
+            Mesa's FIFO waits for the compositor's frame callbacks where the compositor has no fifo-v1, and a hidden window gets
+            none: MAILBOX never blocks. Frames are paced by frame callbacks of the platform's own instead (<see cref="M:BlazorNative.Platform.Wayland.WaylandPlatform.Presenting"/>).
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Platform.Wayland.WaylandPlatform.FrameWaitMilliseconds">
+            <summary>Until the frame callback asked for with the last frame comes, or <see cref="F:BlazorNative.Platform.FramePacer.FallbackMilliseconds"/> pass without it.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.Presenting">
+            <remarks>
+            Mesa's WSI attaches and commits the surface inside vkQueuePresentKHR, through its own wrapper of this
+            <c>wl_surface</c>; a <c>frame</c> request sent here, on the same thread just before, is in that commit's state
+            (Engineering-Notes.md, Platforms).
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.SetOpaqueRegion(System.Nullable{BlazorNative.Paint.PixelRect})">
+            <remarks>
+            Without it Mutter takes the translucent swapchain's surface as see-through everywhere: what lies under the window is
+            painted and keeps its frame callbacks, and is never suspended (Performance-Plan.md P16). Sent, like the input region, before
+            the present's commit, which applies it.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.DeliverKey(System.UInt32,System.Boolean,System.Int64)">
+            <summary>A key by its XKB keycode (evdev's plus 8), as the keymap's current state reads it.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.EventTime(System.UInt32)">
+            <summary>When an event with Wayland's time happened, in <see cref="T:System.Diagnostics.Stopwatch"/> ticks (Tech-Debt W7).</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.XkbKeyboard">
+            <summary>
+            The keyboard as xkbcommon reads it (Cross-Platform-Plan.md §4): a keymap, its state (modifiers, levels, layouts), and the
+            locale's compose table, so dead keys and compose sequences type the character they make. Keys are XKB keycodes (evdev's
+            plus 8). The Wayland platform feeds it the compositor's keymap and modifier masks; tests build it from layout names.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.XkbKeyboard.FromText(System.Byte*)">
+            <summary>The keymap a compositor sent (xkb_v1 text); null when it does not compile.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.XkbKeyboard.FromNames(System.String,System.String,System.String,System.String)">
+            <summary>
+            A keymap compiled from a layout, variant and options (the default rules and model: evdev, pc105), composing by
+            <paramref name="locale"/>'s table (the environment's when null); null when it does not compile.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Platform.Wayland.XkbKeyboard.Composes">
+            <summary>Whether the locale's compose table loaded: without one, dead keys type nothing.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.XkbKeyboard.UpdateMask(System.UInt32,System.UInt32,System.UInt32,System.UInt32)">
+            <summary>The modifier and layout masks a Wayland compositor sends.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.XkbKeyboard.UpdateKey(System.UInt32,System.Boolean)">
+            <summary>A key's own effect on the state (a modifier held or released), for a keyboard whose state no compositor reports: tests.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.XkbKeyboard.Translate(System.UInt32,System.Boolean)">
+            <summary>
+            A key going down or up: the engine's key, the modifiers, and the text it types (0 for none). Going down, its keysym
+            is fed to the compose state first: a dead key or a step of a sequence types nothing, the key that completes one types
+            what it composes, and one that breaks a sequence types nothing.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.XkbKeyboard.Composed">
+            <summary>The first character a completed sequence makes.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.XkbKeyboard.Locale">
+            <summary>The locale compose tables are looked up by: LC_ALL, else LC_CTYPE, else LANG, else C (as xkbcommon's own lookup does).</summary>
+        </member>
+    </members>
+</doc>

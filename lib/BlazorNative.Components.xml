@@ -1,0 +1,421 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.Components</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.Components.DomRenderer">
+            <summary>
+            Razor components rendered into the engine's DOM (Components-Plan.md §3.3, §4.4): a <see cref="T:Microsoft.AspNetCore.Components.RenderTree.Renderer"/> whose render
+            batches become DOM edits, as Blazor's browser renderer applies them. Components, regions and markup have no element of
+            their own, so a logical tree mirrors Razor's (its children by sibling index) and maps it onto the DOM. Event attributes
+            become listeners that hand the engine's events to <see cref="M:Microsoft.AspNetCore.Components.RenderTree.Renderer.DispatchEventAsync(System.UInt64,Microsoft.AspNetCore.Components.RenderTree.EventFieldInfo,System.EventArgs)"/>.
+            </summary>
+            <remarks>
+            <para>
+            As in the browser, <c>value</c> and <c>checked</c> set a control's state, not only its attribute, and
+            <c>@on…:preventDefault</c> and <c>@on…:stopPropagation</c> act on the engine's event while it is dispatched.
+            </para>
+            <para>
+            Not here: JS interop (there is no script: the engine's calls on <c>@ref</c>s, <see cref="T:BlazorNative.Components.UiElementReferenceExtensions"/>, and
+            <see cref="T:BlazorNative.Components.UiWindow"/> stand in for it, and <see cref="T:BlazorNative.Components.UiJSRuntime"/> answers only Blazor's own <c>FocusAsync</c>),
+            <c>NavigationManager</c>, and <c>HeadOutlet</c>. A handler that awaits is
+            not waited for: the UI thread goes on, and its continuation runs when the host pumps (<see cref="M:BlazorNative.Components.DomRenderer.Pump"/>).
+            </para>
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Components.DomRenderer._markup">
+            <summary>
+            Markup frames parsed, by their text, copied for each use: a row's static HTML comes again with every row. Emptied
+            when full, as markup made at run time (a <see cref="T:Microsoft.AspNetCore.Components.MarkupString"/>) need not repeat.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.#ctor(BlazorNative.Dom.Document,System.IServiceProvider)">
+            <param name="document">What the components render into.</param>
+            <param name="services">What components inject; its <see cref="T:BlazorNative.Components.UiWindow"/>, if any, becomes this renderer's.</param>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.Window">
+            <summary>The window the components see (<c>@inject UiWindow</c>): the service container's, else one of its own.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.Interaction">
+            <summary>
+            What drives the document's input and focus: the element calls (<see cref="T:BlazorNative.Components.UiElementReferenceExtensions"/>) go
+            through it. Null until the host gives it (<c>UiPage.Interaction</c>); the calls then change nothing.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.DomRenderer.Logical">
+            <summary>A node of the logical tree: an element or text with its DOM node; or a component or markup (no DOM node of its own).</summary>
+        </member>
+        <member name="T:BlazorNative.Components.DomRenderer.EventBinding">
+            <summary>What an element's event attribute asks: its current handler (0 for none) and the event's flags.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.EventBinding.#ctor(BlazorNative.Components.DomRenderer,BlazorNative.Dom.Element,BlazorNative.Components.DomRenderer.Logical)">
+            <summary>What an element's event attribute asks: its current handler (0 for none) and the event's flags.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.EventBinding.Raise(BlazorNative.Dom.UiEventArgs)">
+            <summary>The engine's listener: one delegate on the binding, no closure.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.LastEventMilliseconds">
+            <summary>The last event's cost to the UI thread: the handler, Razor's re-render and diff, and the DOM edits; these four are 0 without <see cref="T:BlazorNative.PerformanceDiagnostics"/>.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.LastEventComponentsRendered">
+            <summary>The components the last event's handler rendered again (a component whose <c>ShouldRender</c> said no is not one).</summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.LastEventEdits">
+            <summary>The DOM edits the last event's renders made: nodes inserted, removed or moved, attributes set or removed, texts changed.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.Totals">
+            <summary>
+            Every event's cost since the renderer started, summed as <see cref="P:BlazorNative.Components.DomRenderer.LastEventMilliseconds"/> and the others are for
+            one, with what applying the renders' edits to the DOM took of it (Performance-Plan.md P17); a reader takes the
+            difference of two readings. All 0 without <see cref="T:BlazorNative.PerformanceDiagnostics"/>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.PreventDefault">
+            <summary>
+            Cancels the engine's default action for the event a handler is running for, as the DOM's <c>preventDefault()</c> in the
+            handler; nothing outside one. Razor's <c>@on…:preventDefault</c> is fixed when rendered, so it cannot choose by key.
+            </summary>
+            <remarks>Only in a handler's synchronous part: after an await, the engine has already acted.</remarks>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Pump">
+            <summary>
+            Before each frame (the host calls it): runs work other threads queued for the components (async handlers'
+            continuations), then the window's frame callbacks.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.RunQueued">
+            <summary>Runs work other threads queued for the components, and nothing that waits for a frame: the host calls it while the window is hidden.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.ElementOf(Microsoft.AspNetCore.Components.ElementReference)">
+            <summary>The element an <c>@ref</c> captured, or null once it is gone.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.AddComponentAsync``1(BlazorNative.Dom.Element,System.Nullable{Microsoft.AspNetCore.Components.ParameterView})">
+            <summary>Renders a new <typeparamref name="T"/> as the content of <paramref name="container"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.InsertRun(BlazorNative.Components.DomRenderer.Logical,Microsoft.AspNetCore.Components.RenderTree.RenderTreeEdit[],System.Int32,System.Int32,Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrame[],System.Int32)">
+            <summary>
+            Applies the insertions from <paramref name="e"/> that follow one another (each at the index after the last's
+            children) as one range: inserting each alone moves the siblings after it each time, which is quadratic for a list
+            filled at its start. Returns the last edit applied.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Permute(BlazorNative.Components.DomRenderer.Logical)">
+            <summary>Puts each of <see cref="F:BlazorNative.Components.DomRenderer._moves"/> at its new index among <paramref name="parent"/>'s children: the entries are a permutation of their indices.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.InsertFrame(BlazorNative.Components.DomRenderer.Logical,System.Int32,Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrame[],System.Int32,System.Int32)">
+            <summary>Inserts the frame at <paramref name="frameIndex"/> as logical children of <paramref name="parent"/> from <paramref name="index"/>; returns how many.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Markup(System.String,System.Int32)">
+            <summary>A markup frame (Razor's static HTML) as the nodes it describes; as text if it does not parse.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Insert(BlazorNative.Components.DomRenderer.Logical,System.Int32,BlazorNative.Components.DomRenderer.Logical)">
+            <summary>Puts <paramref name="child"/> at <paramref name="index"/> among <paramref name="parent"/>'s children, and its DOM nodes where that falls in the DOM.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Attach(BlazorNative.Components.DomRenderer.Logical,System.Int32)">
+            <summary>Puts the DOM nodes of <paramref name="node"/>, the child at <paramref name="index"/> of its parent, into the DOM.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.NextDom(BlazorNative.Dom.ParentNode,BlazorNative.Components.DomRenderer.Logical,System.Int32)">
+            <summary>
+            The DOM node that follows, within <paramref name="host"/>, the place of the child at <paramref name="index"/> of
+            <paramref name="parent"/> in logical order; null at the end.
+            </summary>
+            <remarks>
+            Looked for behind first: when the nearest DOM node before the place is in the DOM, what follows it there follows the
+            place. Siblings that have no DOM node yet are passed over on the way, and there are many of them ahead while a batch
+            renders a list of new components in order (each component's content comes in a diff of its own), few behind. A node
+            behind not in the DOM (moved, or attached last first) sends the search ahead, where everything found is in the DOM.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.PreviousDom(BlazorNative.Components.DomRenderer.Logical,System.Int32)">
+            <summary>The last DOM node before the place of the child at <paramref name="index"/> of <paramref name="parent"/> within their DOM parent, in logical order; null if none.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.IndexIn(BlazorNative.Components.DomRenderer.Logical)">
+            <summary>
+            <paramref name="node"/>'s index among its parent's children. Inserts and removes before it leave <see cref="F:BlazorNative.Components.DomRenderer.Logical.Index"/>
+            stale without renumbering what follows; a stale one renumbers all the siblings at once, so a run of lookups after an
+            edit costs one pass, not one search each.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Remove(BlazorNative.Components.DomRenderer.Logical,System.Int32,System.Int32)">
+            <summary>Takes <paramref name="count"/> children of <paramref name="parent"/> from <paramref name="index"/> out of the logical tree, and their DOM nodes out of the DOM.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Forget(BlazorNative.Components.DomRenderer.Logical)">
+            <summary>Drops what a removed subtree's elements were known by: their <c>@ref</c>s.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Binding(BlazorNative.Components.DomRenderer.Logical,BlazorNative.Dom.Element,System.String,System.Int32)">
+            <summary>The element's binding for the event attribute <paramref name="name"/> (<c>onclick</c>), listening from its first use.</summary>
+            <param name="name">The attribute's name from <paramref name="start"/> on: a flag's attribute ends with the event's.</param>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.KeyName(BlazorNative.Dom.UiEventArgs)">
+            <summary>The DOM <c>key</c> value: a named key's name ("Enter", "ArrowLeft"; <see cref="T:BlazorNative.UiKey"/>'s are the DOM's), else the character it types.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.RazorHost">
+            <summary>A Razor app's full-screen run (Components-Plan.md §4.1): a shell page, a root component rendered into it, and <see cref="T:BlazorNative.App.UiHost"/>'s loop.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.RazorHost.Run``1(System.String,System.String,System.Int32,System.String,System.Action{Microsoft.Extensions.DependencyInjection.IServiceCollection},System.Action{BlazorNative.App.UiPage})">
+            <summary>
+            Renders <typeparamref name="T"/> into the element <paramref name="containerId"/> of the <paramref name="shell"/>
+            markup and runs it full screen for <paramref name="seconds"/> (0: until stopped). It prints, as <paramref name="app"/>, what
+            the first render cost, and at the end what the last event cost (with <see cref="T:BlazorNative.PerformanceDiagnostics"/> on); returns the host's exit code.
+            <paramref name="configureServices"/> adds what the components inject (the host's services they use);
+            <paramref name="started"/> sees the page once the components rendered into it (to watch its frames).
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiComponentServices">
+            <summary>The services Razor components in the engine expect from their renderer's container.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiComponentServices.AddUiComponents(Microsoft.Extensions.DependencyInjection.IServiceCollection)">
+            <summary>
+            Adds what <see cref="T:BlazorNative.Components.DomRenderer"/>'s components need: an error boundary's logger (to the console), the window
+            (<see cref="T:BlazorNative.Components.UiWindow"/>, one per container and so per renderer), and the <see cref="T:Microsoft.JSInterop.IJSRuntime"/> that answers
+            Blazor's own focus call (<see cref="T:BlazorNative.Components.UiJSRuntime"/>).
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiDispatcher">
+            <summary>
+            Razor's dispatcher on the UI thread (Components-Plan.md §4.1): work from the UI thread runs at once; work from any other
+            thread (an async handler's continuation) waits in a queue that <see cref="M:BlazorNative.Components.UiDispatcher.Drain"/> runs on the UI thread, before a frame.
+            </summary>
+            <remarks>
+            While the dispatcher runs components' work (<see cref="M:BlazorNative.Components.UiDispatcher.Enter"/>), its synchronization context is current, so an await in
+            a handler or lifecycle method continues through the queue on the UI thread, as Blazor's own dispatcher arranges.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Components.UiDispatcher.Enter">
+            <summary>Makes the dispatcher's synchronization context current until the returned scope is disposed.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiDispatcher.Drain">
+            <summary>Runs what other threads queued; on the UI thread.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiElementContext">
+            <summary>
+            The context every <c>@ref</c> a <see cref="T:BlazorNative.Components.DomRenderer"/> captures carries: it leads the element calls
+            (<see cref="T:BlazorNative.Components.UiElementReferenceExtensions"/>) to the renderer's element and page. It is a
+            <see cref="T:Microsoft.AspNetCore.Components.WebElementReferenceContext"/>, so Blazor's own <c>FocusAsync</c> reaches <see cref="T:BlazorNative.Components.UiJSRuntime"/>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementContext.#ctor(BlazorNative.Components.DomRenderer)">
+            <summary>
+            The context every <c>@ref</c> a <see cref="T:BlazorNative.Components.DomRenderer"/> captures carries: it leads the element calls
+            (<see cref="T:BlazorNative.Components.UiElementReferenceExtensions"/>) to the renderer's element and page. It is a
+            <see cref="T:Microsoft.AspNetCore.Components.WebElementReferenceContext"/>, so Blazor's own <c>FocusAsync</c> reaches <see cref="T:BlazorNative.Components.UiJSRuntime"/>.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiRect">
+            <summary>
+            A rectangle in CSS pixels relative to the viewport, as the DOM's <c>DOMRect</c>; empty (all zeros) for an element that is
+            removed or not rendered, as browsers give.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiRect.#ctor(System.Double,System.Double,System.Double,System.Double)">
+            <summary>
+            A rectangle in CSS pixels relative to the viewport, as the DOM's <c>DOMRect</c>; empty (all zeros) for an element that is
+            removed or not rendered, as browsers give.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiElementReferenceExtensions">
+            <summary>
+            The engine's calls on an element a component holds by <c>@ref</c> (Cross-Platform-Plan.md §3.2 A, X3), in place of
+            JavaScript interop. They are synchronous, on the UI thread, and bring style and layout up to date first. Names follow
+            the DOM's. An element that is removed, or a reference not yet captured, gives an empty result and changes nothing.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Focus(Microsoft.AspNetCore.Components.ElementReference,System.Boolean)">
+            <summary>
+            Gives the element the focus, as the DOM's <c>focus()</c>: only a focusable, rendered element takes it, and it is
+            scrolled into view unless <paramref name="preventScroll"/>. Returns whether it has the focus.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Blur(Microsoft.AspNetCore.Components.ElementReference)">
+            <summary>Takes the focus from the element, as the DOM's <c>blur()</c>; nothing when it does not have it.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.ScrollIntoView(Microsoft.AspNetCore.Components.ElementReference,System.Boolean)">
+            <summary>
+            Scrolls every scroller around the element, innermost first, so it shows: its top at the top of each
+            (<paramref name="alignToTop"/>, as the DOM's default), else by the least scroll that brings it into view.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.GetBoundingClientRect(Microsoft.AspNetCore.Components.ElementReference)">
+            <summary>The element's border box relative to the viewport, in CSS pixels, as the DOM's <c>getBoundingClientRect()</c>; transforms are not applied.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.GetSelection(Microsoft.AspNetCore.Components.ElementReference)">
+            <summary>A text field's or text area's selection, in UTF-16 positions (start = end: the caret); (0, 0) for anything else.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.SetSelectionRange(Microsoft.AspNetCore.Components.ElementReference,System.Int32,System.Int32)">
+            <summary>Selects from <paramref name="start"/> to <paramref name="end"/> in a text field or text area, clamped to its value, as the DOM's <c>setSelectionRange</c>.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Select(Microsoft.AspNetCore.Components.ElementReference)">
+            <summary>Selects a text control's whole value, as the DOM's <c>select()</c>.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiJSRuntime">
+            <summary>
+            The <see cref="T:Microsoft.JSInterop.IJSRuntime"/> components get here (Cross-Platform-Plan.md §3.2 B): there is no script, so only Blazor's own
+            element focus (<c>ElementReference.FocusAsync</c>) is answered, by the engine. Any other call fails at once, naming
+            itself, so a component that needs JavaScript says so rather than waiting forever.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Components.UiJSRuntime.FocusIdentifier">
+            <summary>What <c>ElementReference.FocusAsync</c> invokes (ASP.NET Core's <c>DomWrapperInterop.Focus</c>).</summary>
+        </member>
+        <member name="F:BlazorNative.Components.UiJSRuntime.JsonSerialized">
+            <summary>
+            IJSRuntime's annotation on <c>TValue</c> (Microsoft.JSInterop's internal <c>JsonSerialized</c>), which overrides must
+            repeat or NativeAOT fails with IL2095.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiWindow">
+            <summary>
+            The window a component's page is shown in (Cross-Platform-Plan.md §3.2 A, X3), as the DOM's <c>window</c>: the
+            clipboard, frame callbacks, the viewport's size, the title and closing. Components inject it
+            (<c>@inject UiWindow Window</c>); it belongs to one <see cref="T:BlazorNative.Components.DomRenderer"/>, so one per service container.
+            Used on the UI thread only.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiWindow.Page">
+            <summary>The page the renderer's components are in, which the host shows: null when it draws off screen (a test).</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiWindow.Clipboard">
+            <summary>The text copied or cut last, which Ctrl+V pastes.</summary>
+            <remarks>The process's own clipboard until the system's is reached (Tech-Debt W5).</remarks>
+        </member>
+        <member name="M:BlazorNative.Components.UiWindow.RequestAnimationFrame(System.Action{System.Double})">
+            <summary>
+            Runs <paramref name="callback"/> once, before the next frame is brought up to date, with the frame's time in
+            milliseconds (a monotonic clock), as the DOM's <c>requestAnimationFrame</c>; a frame is asked for though nothing
+            changed. Returns an id for <see cref="M:BlazorNative.Components.UiWindow.CancelAnimationFrame(System.Int32)"/>.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiWindow.FrameRequested">
+            <summary>Whether a frame callback waits for the next frame.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiWindow.BeforeFrame">
+            <summary>
+            Before each frame: a title set before the page was shown reaches the platform, and the callbacks asked for before
+            this frame run; those they ask for wait for the next one.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiWindow.InnerWidth">
+            <summary>The viewport's width in CSS pixels, as the DOM's <c>innerWidth</c>: the size the page was last laid out at; 0 before.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiWindow.Title">
+            <summary>The window's title; one set here reaches the window at the next frame.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiWindow.Close">
+            <summary>Asks the app to stop, as the window's close does; nothing before the page is shown.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiWindow.LastUpdate">
+            <summary>
+            What the page's last update cost (Performance-Plan.md P0): each stage's time and allocation, and how much it
+            restyled, laid out and painted; all 0 when it found nothing to do, and always without
+            <see cref="T:BlazorNative.PerformanceDiagnostics"/>. Reading it allocates nothing.
+            </summary>
+            <remarks>
+            A change is brought up to date after the frame callbacks of the frame it waits for, so a callback asked for from that
+            frame's callback, a frame later, reads its update. A component that shows the figures must not ask for a frame as it
+            does: its own re-render is an update too, which it would then show instead.
+            </remarks>
+        </member>
+        <member name="P:BlazorNative.Components.UiWindow.LastEvent">
+            <summary>
+            What the last event a component handled cost before any update: the handler, Razor's renders and diffs, the DOM edits.
+            An event no component listens to is not one. Default without <see cref="T:BlazorNative.PerformanceDiagnostics"/>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiWindow.PreventDefault">
+            <summary>
+            Cancels the engine's default action (a key's scrolling, a press's focusing) for the event being handled, as the DOM's
+            <c>event.preventDefault()</c>: for a choice made in the handler, which <c>@on…:preventDefault</c> cannot make.
+            </summary>
+            <remarks>Only in a handler's synchronous part; nothing outside one.</remarks>
+        </member>
+        <member name="T:BlazorNative.Components.UiEventCosts">
+            <summary>What one event cost on the UI thread before the page's update (<see cref="P:BlazorNative.Components.UiWindow.LastEvent"/>).</summary>
+            <param name="Milliseconds">The handler, Razor's renders and diffs, and the DOM edits.</param>
+            <param name="Bytes">Allocated on the UI thread meanwhile.</param>
+            <param name="ComponentsRendered">Components rendered again; one whose <c>ShouldRender</c> said no is not counted.</param>
+            <param name="Edits">DOM edits: nodes inserted, removed or moved, attributes set or removed, texts changed.</param>
+        </member>
+        <member name="M:BlazorNative.Components.UiEventCosts.#ctor(System.Double,System.Int64,System.Int32,System.Int32)">
+            <summary>What one event cost on the UI thread before the page's update (<see cref="P:BlazorNative.Components.UiWindow.LastEvent"/>).</summary>
+            <param name="Milliseconds">The handler, Razor's renders and diffs, and the DOM edits.</param>
+            <param name="Bytes">Allocated on the UI thread meanwhile.</param>
+            <param name="ComponentsRendered">Components rendered again; one whose <c>ShouldRender</c> said no is not counted.</param>
+            <param name="Edits">DOM edits: nodes inserted, removed or moved, attributes set or removed, texts changed.</param>
+        </member>
+        <member name="P:BlazorNative.Components.UiEventCosts.Milliseconds">
+            <summary>The handler, Razor's renders and diffs, and the DOM edits.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiEventCosts.Bytes">
+            <summary>Allocated on the UI thread meanwhile.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiEventCosts.ComponentsRendered">
+            <summary>Components rendered again; one whose <c>ShouldRender</c> said no is not counted.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiEventCosts.Edits">
+            <summary>DOM edits: nodes inserted, removed or moved, attributes set or removed, texts changed.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.RazorCosts">
+            <summary>Events' costs summed since a renderer started (<see cref="P:BlazorNative.Components.DomRenderer.Totals"/>): as <see cref="T:BlazorNative.Components.UiEventCosts"/>, with how many events and what applying the edits took of them.</summary>
+            <param name="ApplyMilliseconds">Applying the renders' edits to the DOM; the rest of <paramref name="Milliseconds"/> is the handlers, Razor's renders and diffs.</param>
+            <param name="ApplyBytes">Allocated meanwhile.</param>
+        </member>
+        <member name="M:BlazorNative.Components.RazorCosts.#ctor(System.Int32,System.Double,System.Int64,System.Int32,System.Int32,System.Double,System.Int64)">
+            <summary>Events' costs summed since a renderer started (<see cref="P:BlazorNative.Components.DomRenderer.Totals"/>): as <see cref="T:BlazorNative.Components.UiEventCosts"/>, with how many events and what applying the edits took of them.</summary>
+            <param name="ApplyMilliseconds">Applying the renders' edits to the DOM; the rest of <paramref name="Milliseconds"/> is the handlers, Razor's renders and diffs.</param>
+            <param name="ApplyBytes">Allocated meanwhile.</param>
+        </member>
+        <member name="P:BlazorNative.Components.RazorCosts.ApplyMilliseconds">
+            <summary>Applying the renders' edits to the DOM; the rest of <paramref name="Milliseconds"/> is the handlers, Razor's renders and diffs.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.RazorCosts.ApplyBytes">
+            <summary>Allocated meanwhile.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiUpdateCosts">
+            <summary>What one update of a page cost on the UI thread (<see cref="P:BlazorNative.Components.UiWindow.LastUpdate"/>).</summary>
+            <param name="Change">What the update redid: nothing, a repaint, or a layout and a repaint.</param>
+            <param name="StyleMilliseconds">Each stage's time; 0 for a stage that did not run.</param>
+            <param name="StyleBytes">Each stage's allocation on the UI thread.</param>
+            <param name="ElementsRestyled">The elements style restyled.</param>
+            <param name="Boxes">The box tree's size, when laid out; else 0.</param>
+            <param name="BlockLayouts">Block-level boxes' content laid out, each time (a memoised repeat is not one), when laid out; else 0.</param>
+            <param name="BoxesClassified">The boxes paint classified: all after a layout, else those of what changed.</param>
+            <param name="PaintCommands">The commands paint wrote: what the viewport can show.</param>
+        </member>
+        <member name="M:BlazorNative.Components.UiUpdateCosts.#ctor(BlazorNative.ViewChange,System.Double,System.Double,System.Double,System.Int64,System.Int64,System.Int64,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>What one update of a page cost on the UI thread (<see cref="P:BlazorNative.Components.UiWindow.LastUpdate"/>).</summary>
+            <param name="Change">What the update redid: nothing, a repaint, or a layout and a repaint.</param>
+            <param name="StyleMilliseconds">Each stage's time; 0 for a stage that did not run.</param>
+            <param name="StyleBytes">Each stage's allocation on the UI thread.</param>
+            <param name="ElementsRestyled">The elements style restyled.</param>
+            <param name="Boxes">The box tree's size, when laid out; else 0.</param>
+            <param name="BlockLayouts">Block-level boxes' content laid out, each time (a memoised repeat is not one), when laid out; else 0.</param>
+            <param name="BoxesClassified">The boxes paint classified: all after a layout, else those of what changed.</param>
+            <param name="PaintCommands">The commands paint wrote: what the viewport can show.</param>
+        </member>
+        <member name="P:BlazorNative.Components.UiUpdateCosts.Change">
+            <summary>What the update redid: nothing, a repaint, or a layout and a repaint.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiUpdateCosts.StyleMilliseconds">
+            <summary>Each stage's time; 0 for a stage that did not run.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiUpdateCosts.StyleBytes">
+            <summary>Each stage's allocation on the UI thread.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiUpdateCosts.ElementsRestyled">
+            <summary>The elements style restyled.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiUpdateCosts.Boxes">
+            <summary>The box tree's size, when laid out; else 0.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiUpdateCosts.BlockLayouts">
+            <summary>Block-level boxes' content laid out, each time (a memoised repeat is not one), when laid out; else 0.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiUpdateCosts.BoxesClassified">
+            <summary>The boxes paint classified: all after a layout, else those of what changed.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiUpdateCosts.PaintCommands">
+            <summary>The commands paint wrote: what the viewport can show.</summary>
+        </member>
+    </members>
+</doc>

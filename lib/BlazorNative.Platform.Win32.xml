@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.Platform.Win32</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.Platform.Win32.Win32Keys">
+            <summary>What Windows' virtual keys and character messages mean to the engine (WinUser.h).</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32Keys.KeyOf(System.UInt32)">
+            <summary>The engine's key for a virtual key; <see cref="F:BlazorNative.UiKey.Other"/> for one it has no name for.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32Keys.IsNamed(BlazorNative.UiKey)">
+            <summary>A key that types no text, so its <c>WM_KEYDOWN</c> is delivered at once rather than with its <c>WM_CHAR</c>.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32Keys.ControlText(System.UInt32,System.Boolean)">
+            <summary>
+            The text of a key Control is held with (Ctrl+C…): its <c>WM_CHAR</c> is a control character, so the text is the
+            letter or digit of its virtual key; 0 for other keys.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32Keys.TextModifiers(BlazorNative.UiModifiers)">
+            <summary>
+            The modifiers a typed character is delivered with: AltGr arrives as Ctrl+Alt, and a character typed with both is the
+            layout's third level (@ on a German layout), not a shortcut.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32Keys.Character(System.Char,System.Char@)">
+            <summary>
+            Joins <c>WM_CHAR</c>'s UTF-16 units: a high surrogate is kept in <paramref name="high"/> until its low one; returns
+            the UTF-32 character, or 0 while one is pending or for a lone surrogate.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32Keys.ButtonOf(System.UInt32,System.UIntPtr)">
+            <summary>The DOM's button for a mouse message (WM_LBUTTONDOWN…), with XBUTTON1 as back and XBUTTON2 as forward; -1 for none.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32Keys.CursorOf(BlazorNative.Platform.UiCursor)">
+            <summary>A standard cursor (IDC_*) for a cursor; 0 for none (hidden).</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Win32.Win32Keys.WheelDelta">
+            <summary>Wheel notches from <c>WM_MOUSEWHEEL</c>'s delta (WHEEL_DELTA 120 per notch, positive away from the user: up).</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Win32.Win32Platform">
+            <summary>
+            A Win32 window (Cross-Platform-Plan.md X2) whose <c>HWND</c> Vulkan presents to. The wait is
+            <c>MsgWaitForMultipleObjectsEx</c> then the queued messages, dispatched to the window procedure on the UI thread; the
+            procedure reaches the one platform of the process through a static. The process is per-monitor DPI aware, so one
+            pixel is a device pixel. Keys that type nothing are delivered on <c>WM_KEYDOWN</c>; the rest with their
+            <c>WM_CHAR</c>, so a key arrives with its text, as the engine takes it.
+            </summary>
+        </member>
+    </members>
+</doc>

@@ -1,0 +1,324 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.Platform</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.Platform.FramePacer">
+            <summary>
+            Paces frames by the display's own signal that it took the last one (Wayland's frame callbacks; Performance-Plan.md P8):
+            after a frame is presented, the next is drawn once the signal comes, or <see cref="F:BlazorNative.Platform.FramePacer.FallbackMilliseconds"/> after the
+            present if it does not. A window whose signals stop (minimised, hidden, on another workspace) so still draws, at that
+            rate, and never blocks the UI thread, unless the platform says it is hidden (<see cref="P:BlazorNative.Platform.UiPlatform.Suspended"/>, P14).
+            Times are milliseconds on one monotonic clock; used on the UI thread only.
+            </summary>
+            <remarks>
+            At most one signal is asked for at a time: a frame presented on the fallback reuses the one still outstanding, which
+            the display answers once it shows a frame again. So a hidden window holds one request, not one per frame.
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Platform.FramePacer.FallbackMilliseconds">
+            <summary>
+            How long a presented frame waits for the display's signal before the next is drawn anyway: well over a refresh at
+            any rate a display runs at (30 Hz is 33 ms), so a shown window is paced by its display, and a hidden one draws ten
+            frames a second at most.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Platform.FramePacer.SignalOutstanding">
+            <summary>A signal was asked for and has not come.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.FramePacer.Presenting(System.Int64)">
+            <summary>
+            A frame is about to be presented at <paramref name="now"/>; true when the platform must ask the display for a signal
+            now (before the present commits it), false when one is still outstanding.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.FramePacer.NotShown">
+            <summary>
+            The present after <see cref="M:BlazorNative.Platform.FramePacer.Presenting(System.Int64)"/> showed nothing (the swapchain was made anew): nothing waits for it. The
+            signal asked for stays outstanding, and comes with the next frame shown.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.FramePacer.Signalled">
+            <summary>The display signalled: it took the last frame and can take another.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.FramePacer.Wait(System.Int64)">
+            <summary>Milliseconds from <paramref name="now"/> until the next frame may be drawn; 0 when it may be now.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Keysyms">
+            <summary>What X keysyms (X11's and XKB's, xkbcommon-keysyms.h) mean to the engine: the Wayland and X11 platforms both deliver them.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Keysyms.KeyOf(System.UInt32)">
+            <summary>The engine's key for a keysym; <see cref="F:BlazorNative.UiKey.Other"/> for a key it has no name for (it may still type text).</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Keysyms.TextOf(System.UInt32)">
+            <summary>The text a key types, from its keysym's character: none for control characters (Enter, Tab, Backspace, Delete).</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.TouchSettings">
+            <summary>
+            The system's touch figures, in the window's pixels: how far a finger moves before a touch scrolls, how long it rests
+            before what it touches shows pressed, the release speeds that fling, the friction that slows a fling, the screen's
+            pixels per inch (a fling's physics is in inches), and a frame's time (a fling's pace).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.TouchSettings.#ctor(System.Int32,System.Int32,System.Double,System.Double,System.Double,System.Double,System.Double)">
+            <summary>
+            The system's touch figures, in the window's pixels: how far a finger moves before a touch scrolls, how long it rests
+            before what it touches shows pressed, the release speeds that fling, the friction that slows a fling, the screen's
+            pixels per inch (a fling's physics is in inches), and a frame's time (a fling's pace).
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Platform.TouchGestures">
+            <summary>
+            One finger as the engine's pointer, with a phone's gestures, until the engine takes touch input itself (Tech-Debt W22).
+            <list type="bullet">
+            <item>A touch that rests <see cref="P:BlazorNative.Platform.TouchSettings.TapTimeoutMilliseconds"/> presses what it touches; lifted, it clicks.</item>
+            <item>One that moves farther than <see cref="P:BlazorNative.Platform.TouchSettings.Slop"/> pans instead, pixel for pixel, and cancels its press.</item>
+            <item>Unless the content may not pan that way (CSS touch-action, <see cref="M:BlazorNative.Platform.IUiInputSink.TouchPans(System.Int32,System.Int32,System.Boolean)"/>): then it drags as the
+            pointer, pressed where it began, and is released without a click (a swipe the page handles).</item>
+            <item>Released fast enough, a pan flings: the content glides on and slows as Android's OverScroller has it, and a new
+            touch stops it without clicking.</item>
+            </list>
+            Times are <see cref="T:System.Diagnostics.Stopwatch"/> timestamps; <see cref="M:BlazorNative.Platform.TouchGestures.Tick(System.Int64,BlazorNative.Platform.IUiInputSink)"/> moves a press's timer and a fling on.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.TouchGestures.#ctor(BlazorNative.Platform.TouchSettings)">
+            <summary>
+            One finger as the engine's pointer, with a phone's gestures, until the engine takes touch input itself (Tech-Debt W22).
+            <list type="bullet">
+            <item>A touch that rests <see cref="P:BlazorNative.Platform.TouchSettings.TapTimeoutMilliseconds"/> presses what it touches; lifted, it clicks.</item>
+            <item>One that moves farther than <see cref="P:BlazorNative.Platform.TouchSettings.Slop"/> pans instead, pixel for pixel, and cancels its press.</item>
+            <item>Unless the content may not pan that way (CSS touch-action, <see cref="M:BlazorNative.Platform.IUiInputSink.TouchPans(System.Int32,System.Int32,System.Boolean)"/>): then it drags as the
+            pointer, pressed where it began, and is released without a click (a swipe the page handles).</item>
+            <item>Released fast enough, a pan flings: the content glides on and slows as Android's OverScroller has it, and a new
+            touch stops it without clicking.</item>
+            </list>
+            Times are <see cref="T:System.Diagnostics.Stopwatch"/> timestamps; <see cref="M:BlazorNative.Platform.TouchGestures.Tick(System.Int64,BlazorNative.Platform.IUiInputSink)"/> moves a press's timer and a fling on.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.TouchGestures.HorizonMilliseconds">
+            <summary>Android's VelocityTracker: the release speed is the last 100 ms's; a finger still for 40 ms has none.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.TouchGestures.StoppedMilliseconds">
+            <summary>Android's VelocityTracker: the release speed is the last 100 ms's; a finger still for 40 ms has none.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.TouchGestures.s_decelerationRate">
+            <summary>OverScroller's: ln(0.78) / ln(0.9), the deceleration's power law, and the inflexion of its spline.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.TouchGestures.Cancel(BlazorNative.Platform.IUiInputSink)">
+            <summary>The system took the gesture (a system swipe): nothing is clicked.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.TouchGestures.Tick(System.Int64,BlazorNative.Platform.IUiInputSink)">
+            <summary>Presses a touch that rested long enough, and moves a fling to <paramref name="now"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.TouchGestures.MillisecondsToNext(System.Int64)">
+            <summary>How long a wait for input may last before <see cref="M:BlazorNative.Platform.TouchGestures.Tick(System.Int64,BlazorNative.Platform.IUiInputSink)"/> has work: a press's timer, a fling's next frame.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.TouchGestures.Fling(System.Int64)">
+            <summary>Starts a fling from the release's speed, if fast enough: OverScroller's distance and duration for it.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.UiCursor">
+            <summary>The pointer images a page can ask for: CSS <c>cursor</c>'s keywords the engine knows (CSS UI 4 §5.1), <c>auto</c> resolved.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiCursors.FromCss(System.Int32)">
+            <summary>The cursor for a resolved <c>cursor</c> keyword (<see cref="P:BlazorNative.Interaction.Cursor"/>); the default one for any other.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.UiWindowState">
+            <summary>A window's state, as the system last configured it.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.UiWindowState.Tiled">
+            <summary>Snapped to a side of the screen: drawn without a shadow or rounded corners, as maximised.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.UiWindowState.Active">
+            <summary>The window has the keyboard focus: its title bar is drawn as the focused one.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.UiWindowState.Suspended">
+            <summary>
+            The system shows none of the window and said so (xdg-shell's <c>suspended</c>: minimised, on another workspace): the
+            host draws nothing until it is shown again (Performance-Plan.md P14).
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Platform.UiEdges">
+            <summary>The edges a resize drags, as flags; a corner is two (xdg-shell's resize_edge values are the same).</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.IUiInputSink">
+            <summary>
+            Input as a platform delivers it during <see cref="M:BlazorNative.Platform.UiPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/>, on the UI thread, in the window's pixels (the
+            screen's on os.net). Buttons are numbered as the DOM numbers them: 0 primary, 1 middle, 2 secondary, 3 back, 4 forward.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.Taken(System.Int64)">
+            <summary>When the input delivered next happened (else was taken), in <see cref="T:System.Diagnostics.Stopwatch"/> ticks: its latency's start.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.PointerButton(System.Int32,System.Boolean,System.Int32,System.Int32,System.Boolean)">
+            <summary>A button went down or up; <paramref name="click"/> false for a release that is no click (a dragged touch).</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.PointerTouch(System.Boolean)">
+            <summary>The pointer events that follow come from a finger (<paramref name="touch"/>) or from a mouse.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.TouchPans(System.Int32,System.Int32,System.Boolean)">
+            <summary>Whether a touch at (x, y) moving that way may pan the content (CSS touch-action); else it drags as a pointer.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.PointerLeave">
+            <summary>The pointer left the window.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.PointerCancel">
+            <summary>The system took the pointer (a touch became a scroll): what it pressed is released without a click.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.Wheel(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>Wheel notches; positive is down and right.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.Pan(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>A finger dragged the content by pixels; positive scrolls down and right (the finger moved up and left).</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.IUiInputSink.Key(BlazorNative.UiKey,BlazorNative.UiModifiers,System.Int32,System.Boolean)">
+            <summary>A key went down (or repeats) or up; <paramref name="text"/> is the UTF-32 character it types without Control's mapping, 0 for none.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.UiPlatform">
+            <summary>
+            The platform an app's UI is shown on (Cross-Platform-Plan.md §4): the surface it presents to, the window's size, a
+            timed wait that delivers input, the cursor and the stop request. One per process, used on the UI thread only. The UI
+            host chooses it at startup, by name: os.net, else Windows, else Wayland. Each lives in an assembly of its own, so an
+            image carries only its own; os.net's (BlazorNative.Platform.OsNet) ships with os.net, the only one that knows os.net.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.UiPlatform.OsNetSystemData">
+            <summary>The AppContext data os.net sets for every app (its kernel's AppContext): present only there.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.Size">
+            <summary>The window's size in pixels; ignored for a surface sized by itself (<see cref="P:BlazorNative.Vulkan.UiSurface.SizedBySurface"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.PrefersMailbox">
+            <summary>Whether to present without waiting for the display (MAILBOX), so a hidden window never blocks the UI thread.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.FrameWaitMilliseconds">
+            <summary>
+            Milliseconds until the display can take another frame: the host draws none before, though it takes input. 0 when it
+            can now, and always on a platform the present mode paces (the default).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.Presenting">
+            <summary>
+            The host is about to present a frame: a platform that paces by the display asks it here for its signal (Wayland's
+            frame callback, which must be on the surface before the present commits it).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.Presented(System.Boolean)">
+            <summary>The present after <see cref="M:BlazorNative.Platform.UiPlatform.Presenting"/> returned; <paramref name="shown"/> false when it showed nothing (the swapchain was made anew).</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.Stopping">
+            <summary>The app is asked to stop: its window was closed, or it was signalled.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)">
+            <summary>
+            Waits up to <paramref name="milliseconds"/> for input or window events, delivering what came to
+            <paramref name="input"/>; false when there is nothing to wait on (the host waits for the stop request instead).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.SetCursor(BlazorNative.Platform.UiCursor)">
+            <summary>The pointer's image from now on.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.SetTextInput(System.Boolean,System.Boolean)">
+            <summary>
+            Whether a text control has the focus: a platform with an on-screen keyboard shows it while one has, and again on
+            <paramref name="reshow"/> (the control was tapped after the person put the keyboard away).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)">
+            <summary>Opens the platform's window for <paramref name="app"/> at about <paramref name="width"/> by <paramref name="height"/>; the reason it cannot, else null.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.Check">
+            <summary>What the platform needs from the machine before <see cref="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)"/> (its libraries, a session), as found now.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.Title">
+            <summary>The window's title.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.SetTitle(System.String)">
+            <summary>Gives the window a new title; the frame the app draws (<see cref="P:BlazorNative.Platform.UiPlatform.DrawsNoFrame"/>) shows it at its next update.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.DrawsNoFrame">
+            <summary>
+            The system draws no frame around the window (GNOME's Wayland): the app draws its title bar and borders, and moves,
+            resizes and minimises the window through the calls below. Its <see cref="P:BlazorNative.Platform.UiPlatform.Size"/> is then the frame's outside, and
+            the surface may be larger by a shadow (<see cref="M:BlazorNative.Platform.UiPlatform.SetWindowGeometry(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)"/>).
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.Suspended">
+            <summary>
+            The window is <see cref="F:BlazorNative.Platform.UiWindowState.Suspended"/>: the host takes input and runs the page's queued work, but samples
+            no animation and draws no frame, so a hidden window costs no frames, not even <see cref="T:BlazorNative.Platform.FramePacer"/>'s fallback ones.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.SetWindowGeometry(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            The window's rectangle in its surface, from the next frame presented on: what lies outside it is shadow, which the
+            system does not snap. Only <paramref name="grab"/> pixels of the shadow around the window take the pointer (to resize
+            it); beyond them it reaches the windows behind.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.SetOpaqueRegion(System.Nullable{BlazorNative.Paint.PixelRect})">
+            <summary>
+            The surface's opaque part, from the next frame presented on: a rectangle whose every pixel the app draws opaque; null
+            for none. A compositor hides and stops painting what lies wholly under it (Performance-Plan.md P16).
+            </summary>
+            <remarks>A claimed pixel that is not opaque may show whatever the compositor left unpainted behind it; one left out costs only occlusion.</remarks>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.SetMinimumSize(System.Int32,System.Int32)">
+            <summary>The smallest size the window may be resized to.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.BeginMove">
+            <summary>The system moves the window with the pointer, from the press being delivered.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.BeginResize(BlazorNative.Platform.UiEdges)">
+            <summary>The system resizes the window by <paramref name="edges"/> with the pointer, from the press being delivered.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.ShowWindowMenu(System.Int32,System.Int32)">
+            <summary>The system's menu for the window, at a point in the surface.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.Close">
+            <summary>The app is asked to stop, as by the window's close.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.WakeWait">
+            <summary>
+            Ends a <see cref="M:BlazorNative.Platform.UiPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/> in progress at once; called from any thread (a signal's). Without it a stop is seen at the
+            wait's timeout.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.StopOnSignals">
+            <summary>SIGINT and SIGTERM (on Windows, Ctrl+C and the console's close) stop the app as the window's close does.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.UiRequirement">
+            <summary>
+            Something an app's UI needs from the machine, as a startup check found it: met, or missing (the app cannot show its UI),
+            or a warning (it can, worse); with what to do about it.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiRequirement.#ctor(System.String,BlazorNative.Platform.UiRequirementState,System.String,System.String)">
+            <summary>
+            Something an app's UI needs from the machine, as a startup check found it: met, or missing (the app cannot show its UI),
+            or a warning (it can, worse); with what to do about it.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Platform.LinuxPackages">
+            <summary>
+            The commands that install a Linux library or driver, for the distribution this runs on (by /etc/os-release); the
+            common distributions' package names where it is not one of them.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.LinuxPackages.s_packages">
+            <summary>What the startup checks ask for, by the package each family calls it.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.LinuxPackages.FamilyOf(System.String)">
+            <summary>The family of the distribution an os-release file describes, by its ID and ID_LIKE.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.LinuxPackages.Current">
+            <summary>This machine's family; unknown off Linux.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.LinuxPackages.Install(System.String,BlazorNative.Platform.LinuxPackages.Family)">
+            <summary>How to install <paramref name="what"/> (a key of the table) on <paramref name="family"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.LinuxPackages.Loads(System.String)">
+            <summary>Whether the shared library <paramref name="name"/> can be loaded.</summary>
+        </member>
+    </members>
+</doc>

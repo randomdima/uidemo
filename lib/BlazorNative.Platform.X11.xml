@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.Platform.X11</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.Platform.X11.Xcb">
+            <summary>
+            libxcb by P/Invoke: the core protocol requests the platform makes. A request returns its cookie (a sequence number) by
+            value; events and replies are malloc'd and freed with <see cref="M:BlazorNative.Platform.X11.Libc.Free(System.Void*)"/>.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Platform.X11.Xkb">
+            <summary>libxkbcommon's keysym to character: the one call X11 needs from it.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.X11.X11Keys">
+            <summary>What the core protocol's keyboard mapping, modifier state, buttons and cursor font glyphs mean to the engine.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.X11.X11Keys.WheelUp">
+            <summary>Wheel notches come as presses of buttons 4 to 7.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.X11.X11Keys.WheelDown">
+            <summary>Wheel notches come as presses of buttons 4 to 7.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.X11.X11Keys.WheelLeft">
+            <summary>Wheel notches come as presses of buttons 4 to 7.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.X11.X11Keys.WheelRight">
+            <summary>Wheel notches come as presses of buttons 4 to 7.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.X11.X11Keys.KeysymFor(System.ReadOnlySpan{System.UInt32},System.UInt32)">
+            <summary>
+            The keysym a key types in <paramref name="state"/>, from its row of the core keyboard mapping (X11 protocol §5, "Keyboards"):
+            pairs of (unshifted, shifted) per group. An XKB server lists the second group (a second layout) at 2 and AltGr's
+            level 3 at 4, as its core-protocol view; the group comes in the state's bits 13-14. A pair whose second keysym is
+            NoSymbol is a letter's lower and upper case. Caps Lock shifts letters; Num Lock swaps the keypad's pair.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.X11.X11Keys.CaseOf(System.UInt32)">
+            <summary>A letter keysym's lower and upper case (Latin-1 keysyms are their characters, 0x1000000 + a code point Unicode's); others as they are.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.X11.X11Keys.ButtonOf(System.Int32)">
+            <summary>The DOM's number for a core button (1 left, 2 middle, 3 right, 8 back, 9 forward); -1 for the wheel's and others.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.X11.X11Keys.GlyphOf(BlazorNative.Platform.UiCursor)">
+            <summary>The cursor font's glyph (X11/cursorfont.h) for a cursor; -1 for none (hidden).</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.X11.X11Platform">
+            <summary>
+            An X11 window (Cross-Platform-Plan.md §9) through libxcb: Vulkan presents to it through VK_KHR_xcb_surface, the window
+            manager draws its frame, and its close comes as WM_DELETE_WINDOW. Input is the core protocol's. Keys are read through the
+            core keyboard mapping, so no XKB extension is needed, and the server's auto-repeat is folded into repeated presses.
+            Cursors come from the core cursor font. Everything runs on the UI thread, inside <see cref="M:BlazorNative.Platform.X11.X11Platform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/>.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Platform.X11.X11Platform.Size">
+            <summary>The window's size; 0×0 while it is minimised (unmapped), when nothing is drawn.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.X11.X11Platform.Drain">
+            <summary>Handles every event that came; whether there was one.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.X11.X11Platform.CreateCursor(System.Int32)">
+            <summary>A cursor of the cursor font's glyph (its mask is the next glyph), or for -1 an empty one: the pointer hidden.</summary>
+        </member>
+    </members>
+</doc>
