@@ -91,11 +91,17 @@
             <param name="port">0: a free one.</param>
             <param name="received">A viewer's whole message, on the connection's thread.</param>
         </member>
+        <member name="F:BlazorNative.WebMirror.MirrorHttpServer.AddressPoll">
+            <summary>How often the machine's addresses are listed where the runtime raises no change event.</summary>
+        </member>
         <member name="P:BlazorNative.WebMirror.MirrorHttpServer.WebAppPath">
             <summary>Where <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder"/> is served; null when none is.</summary>
         </member>
         <member name="P:BlazorNative.WebMirror.MirrorHttpServer.Urls">
-            <summary>The viewers' URLs a person can open; the loopback's first when bound to every interface.</summary>
+            <summary>
+            The viewers' URLs a person can open; the loopback's first when bound to every interface, then this machine's other
+            addresses as they are now (<see cref="E:BlazorNative.WebMirror.MirrorHttpServer.UrlsChanged"/>).
+            </summary>
         </member>
         <member name="P:BlazorNative.WebMirror.MirrorHttpServer.Connections">
             <summary>The viewers' connections open now.</summary>
@@ -104,12 +110,41 @@
             <summary>A listener on <paramref name="address"/>; for null or IPv6's any, dual-mode IPv6, else IPv4's any where IPv6 is unavailable.</summary>
             <param name="dualMode">Makes the IPv6 socket dual-mode; tests stand in a runtime that cannot.</param>
         </member>
-        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.AddressesToOpen(System.Net.IPAddress,System.Func{System.Net.NetworkInformation.NetworkInterface[]})">
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.AddressesToOpen(System.Net.IPAddress,System.Func{System.Collections.Generic.IEnumerable{System.Net.IPAddress}})">
             <summary>
             For an any address, the IPv4 loopback and this machine's other IPv4 addresses; else the address itself. A listing
             that fails, however it fails (a runtime's own networking), leaves fewer URLs, never the mirror off.
             </summary>
-            <param name="interfaces">This machine's interfaces; tests stand in a runtime whose listing throws.</param>
+            <param name="machine">This machine's addresses (<see cref="M:BlazorNative.WebMirror.MirrorHttpServer.MachineAddresses"/>); tests stand in a runtime whose listing throws, or a network that changes.</param>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.MachineAddresses">
+            <summary>The unicast addresses of this machine's interfaces that are not down and not the loopback.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.UrlsNow">
+            <summary>The URLs for this machine's addresses now (<see cref="M:BlazorNative.WebMirror.MirrorHttpServer.AddressesToOpen(System.Net.IPAddress,System.Func{System.Collections.Generic.IEnumerable{System.Net.IPAddress}})"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.RefreshUrls">
+            <summary>
+            <see cref="P:BlazorNative.WebMirror.MirrorHttpServer.Urls"/> listed again; <see cref="E:BlazorNative.WebMirror.MirrorHttpServer.UrlsChanged"/> raised when they differ. Called when the machine's
+            addresses change (<see cref="M:BlazorNative.WebMirror.MirrorHttpServer.FollowAddresses(System.Action,System.TimeSpan,System.Func{System.Net.NetworkInformation.NetworkAddressChangedEventHandler,System.Action})"/>), on whichever thread notices.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.FollowAddresses(System.Action,System.TimeSpan,System.Func{System.Net.NetworkInformation.NetworkAddressChangedEventHandler,System.Action})">
+            <summary>
+            <paramref name="changed"/> called when the machine's addresses change: on <see cref="E:System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged"/>
+            where the runtime raises it, else every <paramref name="poll"/>, so a mirror started before the network had an address
+            (a device that starts its desktop before DHCP answers) lists it once it comes. Disposing stops following.
+            </summary>
+            <param name="subscribe">Subscribes to the change event and gives the unsubscription; tests stand in a runtime without it.</param>
+        </member>
+        <member name="P:BlazorNative.WebMirror.MirrorHttpServer.Following.Polls">
+            <summary>Whether the listing is polled: the runtime raises no change event.</summary>
+        </member>
+        <member name="E:BlazorNative.WebMirror.MirrorHttpServer.UrlsChanged">
+            <summary>Raised when <see cref="P:BlazorNative.WebMirror.MirrorHttpServer.Urls"/> changed, on the thread that noticed (a network change's, a timer's).</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.MirrorHttpServer.PollsAddresses">
+            <summary>Whether the machine's addresses are polled for, the runtime raising no change event; false when bound to one address.</summary>
         </member>
         <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Failed(System.Net.Sockets.SocketException)">
             <summary>A failed accept, logged once in a run of them.</summary>
@@ -348,7 +383,11 @@
             <summary>The viewers' URL once attached: the app's base on the server, the loopback's when bound to every interface; null while it serves nothing.</summary>
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorService.Urls">
-            <summary>Every URL a viewer can open once attached (<see cref="P:BlazorNative.WebMirror.WebMirrorService.Url"/> first; bound to every interface, this machine's other IPv4 addresses too); empty while it serves nothing.</summary>
+            <summary>
+            Every URL a viewer can open once attached (<see cref="P:BlazorNative.WebMirror.WebMirrorService.Url"/> first; bound to every interface, this machine's other
+            IPv4 addresses too, followed as they change: an address that comes after the start is listed after the next update,
+            and <see cref="E:BlazorNative.WebMirror.WebMirrorService.Changed"/> raised); empty while it serves nothing.
+            </summary>
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorService.WebAppUrl">
             <summary>The URL of <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder"/> beside <see cref="P:BlazorNative.WebMirror.WebMirrorService.Url"/>; null when none is served.</summary>
@@ -357,10 +396,13 @@
             <summary>The viewers connected now, as of the last update.</summary>
         </member>
         <member name="E:BlazorNative.WebMirror.WebMirrorService.Changed">
-            <summary>Raised on the UI thread once the mirror serves (<see cref="P:BlazorNative.WebMirror.WebMirrorService.Urls"/>), and after each update in which <see cref="P:BlazorNative.WebMirror.WebMirrorService.Viewers"/> changed.</summary>
+            <summary>Raised on the UI thread once the mirror serves (<see cref="P:BlazorNative.WebMirror.WebMirrorService.Urls"/>), after each update in which <see cref="P:BlazorNative.WebMirror.WebMirrorService.Viewers"/> changed, and when <see cref="P:BlazorNative.WebMirror.WebMirrorService.Urls"/> changed.</summary>
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorService.FanOut">
             <summary>The fan-out, for measuring; null before <see cref="M:BlazorNative.WebMirror.WebMirrorService.Attach(BlazorNative.App.UiAppPage)"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.TakeUrls">
+            <summary>On the UI thread: the server's new <see cref="P:BlazorNative.WebMirror.WebMirrorService.Urls"/> taken, the line printed again where the start printed it, <see cref="E:BlazorNative.WebMirror.WebMirrorService.Changed"/> raised.</summary>
         </member>
         <member name="M:BlazorNative.WebMirror.WebMirrorService.Flush">
             <summary>
@@ -478,6 +520,9 @@
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppPath">
             <summary>Where <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder"/> is served: an absolute path ending in <c>/</c>, outside the app's own base.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.MachineAddresses">
+            <summary>This machine's addresses for the URLs listed; null, the default, its interfaces'. Tests stand in a network that changes.</summary>
         </member>
         <member name="M:BlazorNative.WebMirror.WebMirrorOptions.Apply(Microsoft.Extensions.Configuration.IConfiguration)">
             <summary>

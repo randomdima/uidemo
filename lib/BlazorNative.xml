@@ -1370,6 +1370,13 @@
             border-box height a flex container imposes) when not -1, else its own height, else its content's, clamped.
             </summary>
         </member>
+        <member name="M:BlazorNative.Layout.BlockLayout.CentresContent(BlazorNative.Layout.LayoutBox)">
+            <summary>
+            A button whose display is not flex (or grid, or a table) lays its content out in an anonymous box centred
+            vertically in it (HTML §15.5.3, button layout), so a height, min-height or stretch beyond its content centres it;
+            content taller stays at the top, as Chromium centres it safely (<c>55-control-heights.html</c>).
+            </summary>
+        </member>
         <member name="M:BlazorNative.Layout.BlockLayout.LayoutContent(BlazorNative.Layout.LayoutBox,System.Int32,System.Int32,System.Boolean)">
             <summary>
             Lays out the box's content <paramref name="content"/> wide, with a definite height <paramref name="definite"/> (or
@@ -1403,6 +1410,16 @@
             A text control's width when its own is auto: its <c>size</c> (a field) or <c>cols</c> (a text area) columns of
             "0", 20 by default. HTML sizes them by the font's average character width; <c>ch</c> is close and the engine's own.
             </summary>
+        </member>
+        <member name="M:BlazorNative.Layout.BlockLayout.ToggleSize(BlazorNative.Layout.LayoutBox,System.Int32)">
+            <summary>
+            A checkbox's or radio button's content size, either axis, when its own is auto: Chromium's themed control, 13px
+            on its border box, for <c>appearance: auto</c>; none for any other appearance, which leaves its edges alone.
+            </summary>
+            <remarks>
+            An intrinsic size, not the user-agent sheet's width and height, so a flex container stretches it as Chromium does,
+            and paint centres the control in it (<c>56-stretched-controls.html</c>).
+            </remarks>
         </member>
         <member name="M:BlazorNative.Layout.BlockLayout.ControlRows(BlazorNative.Layout.LayoutBox)">
             <summary>A text area's content height: its <c>rows</c> (2 by default) lines; what it holds beyond them scrolls.</summary>
@@ -4318,10 +4335,18 @@
         <member name="F:BlazorNative.Paint.Painter.AccentColor">
             <summary>The colour of a checked control's mark: Chromium's default accent.</summary>
         </member>
+        <member name="M:BlazorNative.Paint.Painter.Toggle(BlazorNative.Layout.LayoutBox,System.Int32,System.Int32)">
+            <summary>
+            A checkbox or radio button with <c>appearance: auto</c>, drawn by the engine as Chromium draws its themed control: a
+            square as large as the box's smaller side, centred in it however the box was sized or stretched, with a grey frame
+            on white (a checked radio button's in the accent colour) and, when checked, the mark. The user-agent sheet gives it
+            no CSS border or background (<c>56-stretched-controls.html</c>).
+            </summary>
+        </member>
         <member name="M:BlazorNative.Paint.Painter.Mark(BlazorNative.Layout.LayoutBox,BlazorNative.Paint.PixelRect)">
             <summary>
-            A checked checkbox's or radio button's mark, for <c>appearance: auto</c>: a filled square, or a dot, inside its
-            border. Chromium draws its native control there; the engine's is plainer by design.
+            A checked checkbox's or radio button's mark: a filled square, or a dot, inside its frame. Chromium draws its native
+            control there; the engine's is plainer by design.
             </summary>
         </member>
         <member name="M:BlazorNative.Paint.Painter.Outline(BlazorNative.Style.ComputedStyle,BlazorNative.Paint.PixelRect)">

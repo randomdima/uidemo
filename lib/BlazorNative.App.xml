@@ -180,7 +180,7 @@
             </summary>
         </member>
         <member name="M:BlazorNative.App.UiPage.Name(BlazorNative.Dom.Element)">
-            <summary>The element as a selector would name it (<c>div#id.class</c>).</summary>
+            <summary>The element as a selector would name it (<c>div#id.class</c>), in its own document's names: a nested document's element (a frame's, a view's) has atoms of its own table, not the page's.</summary>
         </member>
         <member name="M:BlazorNative.App.UiPage.MeasureChanges(BlazorNative.Vulkan.UiRenderer,System.Int32,System.Int32,System.Func{System.Double},System.Int32,System.String,System.String)">
             <summary>
@@ -225,6 +225,9 @@
         </member>
         <member name="M:BlazorNative.App.UiInput.TakeNavigation">
             <summary>A link followed (an href) or a step through the history (Alt+Left: -1, Alt+Right: +1) since the last call.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.Report(BlazorNative.UiEvent)">
+            <remarks>Runs inside the dispatch of the platform's input: a failure here is the log's, never the app's, so it is caught and said once.</remarks>
         </member>
         <member name="M:BlazorNative.App.UiInput.Process(System.Int32)">
             <summary>Waits up to <paramref name="milliseconds"/> for input and handles what came; false when the platform has nothing to wait on.</summary>

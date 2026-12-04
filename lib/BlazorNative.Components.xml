@@ -476,6 +476,13 @@
             exists (a component rendering the whole document is made before it), it opens once the page does, and is null now.
             </summary>
         </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.RunGuest(System.String,System.Func{System.Int32},BlazorNative.Mirror.MirrorChannel)">
+            <remarks>
+            An app that did not close its view says why it ended through <paramref name="channel"/>, the guest's end in the
+            host's context, so its reason is the host's encoding even where the app's engine never loaded. A view the app's
+            mirror closed has its end of the queues closed already, and the host reads nothing after that.
+            </remarks>
+        </member>
         <member name="M:BlazorNative.Components.BlazorNativeViews.RunInContext(System.Runtime.Loader.AssemblyLoadContext,BlazorNative.Components.BlazorNativeViews.Registered,System.String,System.String,System.ValueTuple{System.Collections.Concurrent.ConcurrentQueue{System.Byte[]},System.Collections.Concurrent.ConcurrentQueue{System.Byte[]},System.Threading.ManualResetEventSlim,System.Threading.ManualResetEventSlim})">
             <summary>
             The app's entry point in its own context, as the view: the guest's end of the channel and the connection made there
@@ -543,7 +550,12 @@
             <summary>The guest's title: its head's (<c>PageTitle</c>); null before its first batch, or without one.</summary>
         </member>
         <member name="P:BlazorNative.Components.UiView.Icon">
-            <summary>The URL of the guest's icon (its <c>link rel="icon"</c>), which the host's page reads through the guest's assets; null for none.</summary>
+            <summary>
+            The guest's icon (its <c>link rel="icon"</c>), which the host's page reads through the guest's assets; null for none.
+            On the views' origin it is a path (<c>/apps/{name}/icon.svg</c>), so an <c>img</c> of the host's page shows it both
+            natively and in a web mirror's viewer, where that origin is not reached (Tech-Debt W51); elsewhere (a <c>data:</c>
+            URL) it is the URL as the guest's head resolves.
+            </summary>
         </member>
         <member name="P:BlazorNative.Components.UiView.Url">
             <summary>Where the guest's navigation is (its address, under <see cref="P:BlazorNative.Components.UiView.Source"/>), as a browser's frame's <c>contentWindow.location</c>; null before its first batch.</summary>
@@ -563,19 +575,29 @@
         <member name="T:BlazorNative.Components.BlazorStaticCaches">
             <summary>
             Blazor's static caches by component type (Mirror-Plan.md N5, N6): activators, property writers, render modes, cascading
-            parameters and change detection keep a guest's component types for the process's life, so a guest's load context would
-            never unload. A hot reload clears them only while metadata updates are on, which they are not in an app.
+            parameters, change detection and the router's route tables keep a guest's component types for the process's life, so a
+            guest's load context would never unload. A hot reload clears them only while metadata updates are on, which they are not
+            in an app.
             </summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorStaticCaches.Depth">
+            <summary>How far into Blazor's objects a cache is looked for, and into a key or value for the context's parts.</summary>
         </member>
         <member name="M:BlazorNative.Components.BlazorStaticCaches.Forget(System.Runtime.Loader.AssemblyLoadContext)">
             <summary>
             Removes what <paramref name="context"/>'s assemblies left in Blazor's static caches, so the context can unload once its
-            app has ended: every hot reload handler's <c>ClearCache</c> in the default context first (reflection's caches among them), then every entry of a static dictionary of Blazor's
-            assemblies (<c>Microsoft.AspNetCore.Components*</c>) whose key or value is the context's (a type, an assembly, an
-            object, or a tuple holding one). By name rather than by field, so a release that moves a cache is still covered;
-            <c>MirrorUnloadTests</c> checks each release. The number of entries removed.
+            app has ended: every hot reload handler's <c>ClearCache</c> in the default context first (reflection's caches among
+            them), then every entry of a dictionary of Blazor's assemblies (<c>Microsoft.AspNetCore.Components*</c>) held by a
+            static field, or by an instance field of an object of Blazor's that a static field holds (a singleton's cache, such as
+            <c>RouteTableFactory.Instance</c>'s route tables), whose key or value is the context's: a type, an assembly, an
+            object, or a tuple, a struct of Blazor's or a set holding one. By name rather than by field, so a release that moves a
+            cache is still covered; <c>MirrorUnloadTests</c> checks each release, with a guest that routes and one that does
+            not. The number of entries removed.
             </summary>
             <remarks>Call after the app's last render, on any thread; Blazor's caches are concurrent dictionaries, and another app's entries are kept.</remarks>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorStaticCaches.Clean(System.Runtime.Loader.AssemblyLoadContext,System.Object,System.Collections.Generic.HashSet{System.Object},System.Int32)">
+            <summary>The context's entries removed from <paramref name="held"/> if it is a dictionary, else from the dictionaries an object of Blazor's holds.</summary>
         </member>
         <member name="T:BlazorNative.Components.DomRenderer">
             <summary>
@@ -964,7 +986,7 @@
             <summary>
             Gives the element the focus, as the DOM's <c>focus()</c>: only a focusable, rendered element takes it, and it is
             scrolled into view unless <paramref name="preventScroll"/>. Returns whether it has the focus; during a render batch,
-            when the focus moves after it, true.
+            when the focus moves after it, and before the page's first layout, when it moves once the page is laid out, true.
             </summary>
         </member>
         <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Focus(Microsoft.AspNetCore.Components.ElementReference,System.Boolean,System.Action{System.Boolean})">
@@ -1008,7 +1030,7 @@
             <remarks>
             A call whose result is an <see cref="T:Microsoft.JSInterop.IJSObjectReference"/> (a module's <c>import</c>) gets a reference whose calls complete
             the same way, so an app's interop does nothing rather than fail. During a render batch a focus call's task completes when
-            the focus moves, after the batch.
+            the focus moves, after the batch; before the page's first layout, once it is laid out.
             </remarks>
         </member>
         <member name="F:BlazorNative.Components.UiJSRuntime.Focus">
@@ -1026,6 +1048,9 @@
         <member name="M:BlazorNative.Components.UiJSRuntime.Detach">
             <summary>The renderer is gone (the app loaded again): a focus by selector waiting for it goes too; the next renderer may attach.</summary>
         </member>
+        <member name="M:BlazorNative.Components.UiJSRuntime.WhenLaidOut(System.Action)">
+            <summary>A call on an element made before the page was first laid out (<see cref="P:BlazorNative.Components.UiJSRuntime.LaidOut"/>): made once it has been.</summary>
+        </member>
         <member name="P:BlazorNative.Components.UiJSRuntime.Unanswered">
             <summary>The names of the calls that completed unanswered, each once, in no order.</summary>
         </member>
@@ -1040,7 +1065,10 @@
             <summary>Whether the page has been laid out at a size: what its first frame does. A mirrored page's host lays it out before it focuses.</summary>
         </member>
         <member name="M:BlazorNative.Components.UiJSRuntime.RunPending">
-            <summary>Runs a focus by selector asked for before the page was first laid out, once it has been (the host calls it before each frame).</summary>
+            <summary>
+            Before each frame (the host calls it): an element's focus and a focus by selector asked for before the page was first
+            laid out, once it has been.
+            </summary>
         </member>
         <member name="T:BlazorNative.Components.UiJSRuntime.ObjectReference">
             <summary>What an unanswered call that makes an object (a module's <c>import</c>) gives: its calls are unanswered too, named after it.</summary>

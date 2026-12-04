@@ -277,7 +277,8 @@
             </summary>
             <remarks>
             An empty message marks its sender's end closed (<see cref="M:BlazorNative.Mirror.MirrorChannel.Close"/>; a guest's runner closes for a guest that ended
-            without a word): the receiver sees <see cref="P:BlazorNative.Mirror.MirrorChannel.PeerClosed"/> once it has read what came before. Each end is used
+            without closing its view, saying how it ended, <see cref="M:BlazorNative.Mirror.MirrorGuest.Close(BlazorNative.Mirror.MirrorChannel,System.String)"/>): the receiver
+            sees <see cref="P:BlazorNative.Mirror.MirrorChannel.PeerClosed"/> once it has read what came before, and nothing sent after it. Each end is used
             from one thread; the two ends may be on two.
             </remarks>
         </member>
@@ -378,11 +379,14 @@
             alignToTop, <c>Measure</c> id, since version 3 <c>Location</c> url base (where the guest's navigation is, and the
             base its relative URLs resolve against: its host page's <c>base</c>, within the view), and since version 4
             <c>History</c> index (the entry of the guest's history that <c>Location</c> is at, from 0; after a <c>Location</c>,
-            written by the web mirror for a browser viewer's history to follow, Web-Mirror-Plan.md WM4).
+            written by the web mirror for a browser viewer's history to follow, Web-Mirror-Plan.md WM4), and since version 5
+            <c>Viewport</c> width height (the document's viewport in CSS px, floats; written by the web mirror for a browser viewer to
+            lay the page out at, Web-Mirror-Plan.md §9, viewer viewport; an applier ignores it).
             </para>
             <para>
             Events: the last batch sequence the host applied, then <c>Event</c> records: its sequence, the target's id, the DOM
-            event type (<c>click</c>), x and y (CSS px, floats), the button (signed), the DOM key name (<c>Enter</c>; empty for
+            event type (<c>click</c>), x and y (CSS px, floats), since version 5 the target's border box in the sender's layout
+            (x, y, width, height: CSS px, floats; all 0 where the receiver lays the document out as the sender did), the button (signed), the DOM key name (<c>Enter</c>; empty for
             another), the character typed, modifiers (1 Shift, 2 Control, 4 Alt, 8 Meta), the wheel's notches x and y (signed),
             touch (a byte), and the target's control state: a byte, 0 none, 1 text (value, anchor, focus), 2 checkable (a byte;
             on a <c>details</c> or <c>dialog</c>, whether it is open: a browser's own toggle, Web-Mirror-Plan.md WM2), 3 select
@@ -394,6 +398,7 @@
             <para>
             Version 1 (Mirror-Plan.md N5) had no ratio and flags: read, its view is shown at ratio 1. Version 2 (N6) had no
             <c>Location</c> record and no Navigate message. Version 3 (Web-Mirror-Plan.md WM1) had no <c>History</c> record.
+            Version 4 had no target's box in an <c>Event</c>: read, its point is taken as it is.
             </para>
             </remarks>
         </member>
@@ -473,6 +478,14 @@
         <member name="M:BlazorNative.Mirror.MirrorEvent.Openable(BlazorNative.Dom.Element)">
             <summary>A <c>details</c> or <c>dialog</c>, whose state 2 is its <c>open</c> attribute: a viewer's browser opens and closes them itself (Web-Mirror-Plan.md WM2).</summary>
         </member>
+        <member name="M:BlazorNative.Mirror.MirrorEvent.MapInto(System.ValueTuple{System.Single,System.Single,System.Single,System.Single})">
+            <summary>
+            The point moved from the sender's layout into <paramref name="box"/>, the target's border box in the receiver's:
+            at the same place within the target, scaled by the two boxes' sizes, so a listener that measures the target or
+            what holds it finds the point where the sender's pointer was (Web-Mirror-Plan.md WM4). As it came when the sender
+            gave no box; an axis the sender's box is empty in keeps its offset from the box's edge.
+            </summary>
+        </member>
         <member name="T:BlazorNative.Mirror.MirrorFanOut">
             <summary>
             One document's changes mirrored to many viewers (Web-Mirror-Plan.md WM1): the document's one
@@ -492,6 +505,14 @@
             </para>
             <para>On the document's thread only. A viewer's sink is called on it, and must not block.</para>
             </remarks>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorFanOut.View">
+            <summary>
+            The view that lays <see cref="P:BlazorNative.Mirror.MirrorFanOut.Document"/> out: its viewport, in CSS px, is sent with the first batch and whenever it
+            changes, for a browser viewer to lay the page out at (Web-Mirror-Plan.md §9, viewer viewport); a viewer's point is mapped into its client rect of the event's
+            target (<see cref="M:BlazorNative.Mirror.MirrorEvent.MapInto(System.ValueTuple{System.Single,System.Single,System.Single,System.Single})"/>), as a viewer lays the page out at its own size and listeners measure
+            here. Null leaves points as the viewer's.
+            </summary>
         </member>
         <member name="P:BlazorNative.Mirror.MirrorFanOut.Viewers">
             <summary>The viewers, those waiting for their first batch included.</summary>
@@ -540,6 +561,9 @@
             every viewer in step, and to each viewer that joined since, the document as it stands. Nothing is sent to a
             viewer when nothing changed for it.
             </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.ViewportNow">
+            <summary>The view's viewport in CSS px; (0, 0) with no view or before its first layout, which is not sent.</summary>
         </member>
         <member name="E:BlazorNative.Mirror.MirrorFanOut.NavigationRequested">
             <summary>
@@ -715,6 +739,19 @@
             Ends the view from the guest's side, as a window's close (<paramref name="reason"/> for the host): what changed
             since the last batch is sent first, then the close, and the mirror stops (<see cref="M:BlazorNative.Mirror.MirrorGuest.Dispose"/>).
             </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.Close(BlazorNative.Mirror.MirrorChannel,System.String)">
+            <summary>
+            Ends the view from the guest's end <paramref name="channel"/>, with no mirror on it: the host is told
+            <paramref name="reason"/>, then the end closes; nothing once it is closed. What a runner says for an app that failed
+            before its mirror existed.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.FailedReason(System.Exception)">
+            <summary>The reason a guest whose app threw <paramref name="failure"/> gives its host: the type and the message's first line, not the stack.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.EndedReason(System.Int32)">
+            <summary>The reason a guest whose app returned <paramref name="code"/> without closing its view gives its host.</summary>
         </member>
         <member name="M:BlazorNative.Mirror.MirrorGuest.Dispose">
             <summary>Stops mirroring: the feed ends, the host is told the guest closed the view unless it closed it, and the channel closes.</summary>
