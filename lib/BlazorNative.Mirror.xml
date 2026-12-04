@@ -25,6 +25,13 @@
         <member name="F:BlazorNative.Mirror.MirrorTrouble.Ended">
             <summary>The guest closed the view or ended (<see cref="P:BlazorNative.Mirror.MirrorApplier.EndReason"/>).</summary>
         </member>
+        <member name="F:BlazorNative.Mirror.MirrorTrouble.Refused">
+            <summary>
+            The guest sent what the host does not take: a malformed batch, or one past the applier's limits
+            (<see cref="P:BlazorNative.Mirror.MirrorApplier.MaxNodes"/>, <see cref="P:BlazorNative.Mirror.MirrorApplier.MaxQueuedBytes"/>). The applier closed the view
+            (<see cref="F:BlazorNative.Mirror.MirrorState.Closed"/>) and told the guest why (<see cref="P:BlazorNative.Mirror.MirrorApplier.EndReason"/>).
+            </summary>
+        </member>
         <member name="T:BlazorNative.Mirror.MirrorApplier">
             <summary>
             The host's side of a mirror (Mirror-Plan.md §4, N5; Embedding-Requirements.md ER12, ER13, ER16, ER17): a guest's
@@ -112,16 +119,29 @@
             <summary>The interaction driving the nested document: its frame's (<see cref="M:BlazorNative.DocumentFrames.InteractionOf(BlazorNative.Dom.Element)"/>), once shown.</summary>
         </member>
         <member name="P:BlazorNative.Mirror.MirrorApplier.EndReason">
-            <summary>Why the guest ended the view, when it did.</summary>
+            <summary>Why the guest ended the view, or why the applier refused what it sent; null while open, or when the host closed it.</summary>
         </member>
         <member name="E:BlazorNative.Mirror.MirrorApplier.Trouble">
-            <summary>Raised on the host's thread when the guest floods, hangs or ends; each once until it clears.</summary>
+            <summary>Raised on the host's thread when the guest floods, hangs, ends or is refused; each once until it clears.</summary>
         </member>
         <member name="P:BlazorNative.Mirror.MirrorApplier.MaxBytesPerFrame">
             <summary>The batch bytes one <see cref="M:BlazorNative.Mirror.MirrorApplier.Apply"/> applies at most (whole batches; at least one).</summary>
         </member>
         <member name="P:BlazorNative.Mirror.MirrorApplier.FloodBytes">
             <summary>Batch bytes waiting that, for <see cref="P:BlazorNative.Mirror.MirrorApplier.FloodFrames"/> applies in a row, report <see cref="F:BlazorNative.Mirror.MirrorTrouble.Flooding"/>.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.MaxNodes">
+            <summary>
+            The highest node id a guest may make: one past it is refused (<see cref="F:BlazorNative.Mirror.MirrorTrouble.Refused"/>) before anything
+            is allocated for it. A guest's ids are its feed's, which reuses released ids, so they stay under the most nodes
+            its document held at once.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.MaxQueuedBytes">
+            <summary>
+            The most batch bytes taken and not yet applied: past it the view is refused (<see cref="F:BlazorNative.Mirror.MirrorTrouble.Refused"/>),
+            whether the host draws or not (<see cref="M:BlazorNative.Mirror.MirrorApplier.Take"/>). Over <see cref="P:BlazorNative.Mirror.MirrorApplier.FloodBytes"/>, the soft report, by design.
+            </summary>
         </member>
         <member name="P:BlazorNative.Mirror.MirrorApplier.HangMilliseconds">
             <summary>How long an event may wait for the guest's answer before <see cref="F:BlazorNative.Mirror.MirrorTrouble.Hung"/> is reported.</summary>
@@ -167,7 +187,21 @@
             At the host's frame, before its update: takes what the guest sent and applies whole batches, in order, up to
             <see cref="P:BlazorNative.Mirror.MirrorApplier.MaxBytesPerFrame"/>; reports a flooding, hung or ended guest. Whether the nested document changed.
             </summary>
-            <exception cref="T:BlazorNative.Mirror.MirrorFormatException">A batch of another encoding version, or malformed: the view is closed first.</exception>
+            <remarks>
+            Never throws for what the guest sent: a batch of another encoding version, a malformed one, or one past the limits
+            closes the view and reports <see cref="F:BlazorNative.Mirror.MirrorTrouble.Refused"/>.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Take">
+            <summary>
+            Takes what the guest sent into the queue, without applying it: past <see cref="P:BlazorNative.Mirror.MirrorApplier.MaxQueuedBytes"/> the view is
+            refused. <see cref="M:BlazorNative.Mirror.MirrorApplier.Apply"/> takes first; a host's pass that does not draw (minimised, suspended) calls this
+            (<see cref="M:BlazorNative.Mirror.MirrorViews.Take"/>), so what a guest sends is bounded whether the host draws or not. Whether the view
+            is still open.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.ApplyQueued">
+            <summary>Whole batches applied in order up to <see cref="P:BlazorNative.Mirror.MirrorApplier.MaxBytesPerFrame"/>, the view made and listened to: whether any was, and whether the head's title or icon changed.</summary>
         </member>
         <member name="M:BlazorNative.Mirror.MirrorApplier.ReadHead">
             <summary><see cref="P:BlazorNative.Mirror.MirrorApplier.Title"/> and <see cref="P:BlazorNative.Mirror.MirrorApplier.Icon"/> from the head as it is now; whether either changed.</summary>
@@ -231,6 +265,9 @@
             the ids are dropped; the frame shows nothing from its next update. The host's other elements and focus are kept,
             but a focus inside the view, which leaves with it.
             </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Refuse(BlazorNative.Mirror.MirrorFormatException)">
+            <summary>What the guest sent is not taken: the view closed with the reason, which the guest is told, and reported.</summary>
         </member>
         <member name="T:BlazorNative.Mirror.MirrorChannel">
             <summary>
@@ -409,8 +446,14 @@
         <member name="P:BlazorNative.Mirror.MirrorReader.Version">
             <summary>The message's encoding version, within the range read.</summary>
         </member>
+        <member name="M:BlazorNative.Mirror.MirrorReader.Id">
+            <summary>An id or a sequence: never past <c>int.MaxValue</c>, so never negative.</summary>
+        </member>
         <member name="M:BlazorNative.Mirror.MirrorReader.Utf8">
             <summary>A string's UTF-8 bytes, without decoding; empty for null.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorReader.StringBytes">
+            <summary>A string's length in bytes, within what is left of the message; -1 for null.</summary>
         </member>
         <member name="T:BlazorNative.Mirror.MirrorEvent">
             <summary>
@@ -515,7 +558,10 @@
             state; what is the app's, a link's following, its listeners do. Navigate: <see cref="E:BlazorNative.Mirror.MirrorFanOut.NavigationRequested"/>. The
             events and navigations handled.
             </summary>
-            <exception cref="T:BlazorNative.Mirror.MirrorFormatException">Neither events nor a navigation, or malformed.</exception>
+            <exception cref="T:BlazorNative.Mirror.MirrorFormatException">
+            Neither events nor a navigation, or malformed (a navigation to a URL that is not absolute, a typed character that
+            is not a Unicode scalar): the one exception a viewer's message raises, so its connection alone is closed.
+            </exception>
         </member>
         <member name="M:BlazorNative.Mirror.MirrorFanOut.Send(BlazorNative.Mirror.MirrorViewer,BlazorNative.Mirror.MirrorNameTable,System.Int32,System.Boolean)">
             <summary>
@@ -730,8 +776,11 @@
             the host view's <see cref="T:BlazorNative.FrameResolver"/>, and the appliers driven at the host's frames.
             </summary>
             <remarks>
-            The host's loop calls <see cref="M:BlazorNative.Mirror.MirrorViews.Apply"/> before each update and <see cref="M:BlazorNative.Mirror.MirrorViews.Shown"/> after it. A source the views do
-            not hold goes to the resolver that was there before (a file beside the page, say). On the host's UI thread only.
+            The host's loop calls <see cref="M:BlazorNative.Mirror.MirrorViews.Apply"/> before each update and <see cref="M:BlazorNative.Mirror.MirrorViews.Shown"/> after it, and <see cref="M:BlazorNative.Mirror.MirrorViews.Take"/>
+            on a pass that does not update. A source the views do not hold goes to the resolver that was there before (a file
+            beside the page, say). A frame whose view stopped (closed, ended, refused) and was removed shows nothing until its
+            <c>src</c> changes or a view is added under its source again: it does not open its view again by itself, which would
+            restart a guest that ends at once at the frame rate. On the host's UI thread only.
             </remarks>
         </member>
         <member name="M:BlazorNative.Mirror.MirrorViews.#ctor(BlazorNative.Interaction)">
@@ -759,6 +808,13 @@
             <summary>
             Called with a frame's source that no view holds, before the resolver that was there before: a host that starts
             its views when a frame first shows them <see cref="M:BlazorNative.Mirror.MirrorViews.Add(System.String,BlazorNative.Mirror.MirrorApplier)"/>s one here (Mirror-Plan.md N6), which then shows.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorViews.Take">
+            <summary>
+            On a pass of the host's loop that does not update (minimised, suspended): each open view takes what its guest sent
+            without applying it (<see cref="M:BlazorNative.Mirror.MirrorApplier.Take"/>), so a guest that floods a host that does not draw is refused
+            at its limit rather than queued without bound.
             </summary>
         </member>
         <member name="M:BlazorNative.Mirror.MirrorViews.Find(System.String)">

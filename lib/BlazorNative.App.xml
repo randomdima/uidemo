@@ -438,10 +438,21 @@
             <c>Headless</c> for none; null when there is none.
             </summary>
         </member>
+        <member name="F:BlazorNative.App.UiHost.PlatformVariable">
+            <summary>The variable that names the platform for an app with no configuration of its own (<see cref="P:BlazorNative.App.UiHost.ConfiguredPlatform"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.App.UiHost.ConfiguredPlatform">
+            <summary>
+            The platform the app's configuration names (<c>BlazorNative:Platform</c>, which <c>BlazorNativeHostBuilder.Build</c>
+            sets here, <see cref="F:BlazorNative.App.UiHost.PlatformVariable"/> among its sources): a platform's name, or <c>Default</c> for the session's.
+            Null: <see cref="F:BlazorNative.App.UiHost.PlatformVariable"/>, for an app that has no configuration.
+            </summary>
+        </member>
         <member name="P:BlazorNative.App.UiHost.DesktopPlatform">
             <summary>
             The desktop platform's name: Win32 on Windows; Android there; on Linux Wayland in a Wayland session, else X11 with an X
-            server; else null. BLAZOR_NATIVE_PLATFORM names one instead (X11 under a Wayland session's XWayland; Headless, no window).
+            server; else null. <see cref="P:BlazorNative.App.UiHost.ConfiguredPlatform"/>, else <see cref="F:BlazorNative.App.UiHost.PlatformVariable"/>, names one instead (X11 under a
+            Wayland session's XWayland; Headless, no window).
             </summary>
         </member>
         <member name="F:BlazorNative.App.UiHost.DisplayIntervalMilliseconds">

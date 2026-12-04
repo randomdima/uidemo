@@ -71,7 +71,8 @@
             <para>
             Limits (WM4): at most <see cref="F:BlazorNative.WebMirror.MirrorHttpServer.MaxRequests"/> requests served at once and <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxViewers"/>
             viewers (503 for another); each viewer's own in <see cref="T:BlazorNative.WebMirror.ViewerConnection"/>. Over one, that connection closes,
-            never the app.
+            never the app. A request is read, and its response written, within 10 s each, so clients that send nothing or read
+            nothing hold no slot longer; a failed accept is retried, never the end of the server.
             </para>
             </remarks>
         </member>
@@ -99,11 +100,32 @@
         <member name="P:BlazorNative.WebMirror.MirrorHttpServer.Connections">
             <summary>The viewers' connections open now.</summary>
         </member>
-        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Listen(System.Net.IPAddress,System.Int32)">
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Listen(System.Net.IPAddress,System.Int32,System.Action{System.Net.Sockets.Socket})">
             <summary>A listener on <paramref name="address"/>; for null or IPv6's any, dual-mode IPv6, else IPv4's any where IPv6 is unavailable.</summary>
+            <param name="dualMode">Makes the IPv6 socket dual-mode; tests stand in a runtime that cannot.</param>
         </member>
-        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.AddressesToOpen(System.Net.IPAddress)">
-            <summary>For an any address, the IPv4 loopback and this machine's other IPv4 addresses; else the address itself.</summary>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.AddressesToOpen(System.Net.IPAddress,System.Func{System.Net.NetworkInformation.NetworkInterface[]})">
+            <summary>
+            For an any address, the IPv4 loopback and this machine's other IPv4 addresses; else the address itself. A listing
+            that fails, however it fails (a runtime's own networking), leaves fewer URLs, never the mirror off.
+            </summary>
+            <param name="interfaces">This machine's interfaces; tests stand in a runtime whose listing throws.</param>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Failed(System.Net.Sockets.SocketException)">
+            <summary>A failed accept, logged once in a run of them.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.AcceptLoop(System.Func{System.Threading.CancellationToken,System.Threading.Tasks.ValueTask{System.Net.Sockets.TcpClient}},System.Action{System.Net.Sockets.TcpClient},System.Action{System.Net.Sockets.SocketException},System.Threading.CancellationToken)">
+            <summary>
+            Connections accepted and served until <paramref name="stopping"/>. A failed accept (a connection reset before it was
+            taken, a passing lack of descriptors) is reported and retried after a pause that grows to a second while they
+            last; it never ends the loop.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Write(System.IO.Stream,BlazorNative.WebMirror.Response,System.Boolean,System.TimeSpan,System.Threading.CancellationToken)">
+            <summary>
+            <paramref name="response"/>'s head, and its body when <paramref name="body"/>, written within <paramref name="timeout"/>:
+            a client that never reads holds a request slot no longer.
+            </summary>
         </member>
         <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Answer(BlazorNative.WebMirror.Request)">
             <summary>What a request gets: a refusal, the viewer page, an asset, or the WebSocket's upgrade.</summary>
@@ -165,7 +187,8 @@
             <remarks>
             Its limits (Web-Mirror-Plan.md WM4, <see cref="T:BlazorNative.WebMirror.WebMirrorOptions"/>): a viewer more than
             <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxQueuedBytes"/> behind is dropped, its socket aborted off the UI thread and its queue
-            freed with it, for its script to reconnect to a fresh snapshot; a message over
+            freed with it, for its script to reconnect to a fresh snapshot; one whose own messages wait for the app past that many
+            bytes (a host that does not draw takes none) is closed; a message over
             <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessageBytes"/>, or more than <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessagesPerSecond"/> or 16
             times the largest message's bytes in a second, closes the connection. Each ends this connection only.
             </remarks>
@@ -178,7 +201,8 @@
             <remarks>
             Its limits (Web-Mirror-Plan.md WM4, <see cref="T:BlazorNative.WebMirror.WebMirrorOptions"/>): a viewer more than
             <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxQueuedBytes"/> behind is dropped, its socket aborted off the UI thread and its queue
-            freed with it, for its script to reconnect to a fresh snapshot; a message over
+            freed with it, for its script to reconnect to a fresh snapshot; one whose own messages wait for the app past that many
+            bytes (a host that does not draw takes none) is closed; a message over
             <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessageBytes"/>, or more than <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessagesPerSecond"/> or 16
             times the largest message's bytes in a second, closes the connection. Each ends this connection only.
             </remarks>
@@ -194,6 +218,12 @@
         </member>
         <member name="P:BlazorNative.WebMirror.ViewerConnection.Queued">
             <summary>The bytes queued and not yet taken by the socket.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.ViewerConnection.Unread">
+            <summary>The bytes of its messages handed to the app and not yet taken (<see cref="M:BlazorNative.WebMirror.ViewerConnection.Taken(System.Byte[])"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.ViewerConnection.Taken(System.Byte[])">
+            <summary>The app took <paramref name="message"/>, one of this viewer's; on the UI thread.</summary>
         </member>
         <member name="P:BlazorNative.WebMirror.ViewerConnection.Ended">
             <summary>Why the connection was ended on this side, over a limit; null while open, or when the viewer left or the app closed.</summary>
@@ -287,9 +317,9 @@
             </summary>
             <remarks>
             <para>
-            Started by <see cref="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})"/>, or by <c>BLAZOR_NATIVE_WEB_MIRROR</c> for an app that does not
-            register it (<c>on</c>, a port, or <c>address:port</c>); for one that does, the variable's <c>off</c>, port or address
-            wins over its options. With no viewer it costs one check after each update, and the document's feed is
+            Started only by the app's <see cref="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})"/>; the app's configuration (<c>BlazorNative:WebMirror</c>,
+            <c>BLAZOR_NATIVE_WEB_MIRROR</c> among its sources) turns it off or moves it, over the startup's options, and never starts
+            one the app did not register. With no viewer it costs one check after each update, and the document's feed is
             off; from the first viewer's join on, the app writes its elements' event attributes into the document
             (<see cref="P:BlazorNative.App.UiAppPage.MarkEvents"/>), one attribute per handler and flag as they render, and they stay after the last
             viewer leaves.
@@ -306,10 +336,13 @@
             <summary>The variable that names a file the document is written to as text after each batch the viewers are sent (the web mirror's proof, <c>hosting-templates.cs</c>).</summary>
         </member>
         <member name="M:BlazorNative.WebMirror.WebMirrorService.#ctor">
-            <summary>The mirror as <c>BLAZOR_NATIVE_WEB_MIRROR</c> asks for it: <c>on</c>, a port, or <c>address:port</c> (<c>[address]:port</c> for IPv6).</summary>
+            <summary>The mirror with the default options: every interface, a free port.</summary>
         </member>
         <member name="M:BlazorNative.WebMirror.WebMirrorService.#ctor(BlazorNative.WebMirror.WebMirrorOptions)">
-            <summary>The mirror with <paramref name="options"/>, unless <c>BLAZOR_NATIVE_WEB_MIRROR</c> says otherwise (<see cref="T:BlazorNative.WebMirror.WebMirrorServices"/>).</summary>
+            <summary>The mirror as <paramref name="options"/> say; the app's configuration is <see cref="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})"/>'s to apply.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.#ctor(BlazorNative.WebMirror.WebMirrorOptions,System.String)">
+            <param name="offBy">Why <paramref name="options"/> turned it off, said when it attaches; null says nothing.</param>
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorService.Url">
             <summary>The viewers' URL once attached: the app's base on the server, the loopback's when bound to every interface; null while it serves nothing.</summary>
@@ -329,20 +362,11 @@
         <member name="P:BlazorNative.WebMirror.WebMirrorService.FanOut">
             <summary>The fan-out, for measuring; null before <see cref="M:BlazorNative.WebMirror.WebMirrorService.Attach(BlazorNative.App.UiAppPage)"/>.</summary>
         </member>
-        <member name="M:BlazorNative.WebMirror.WebMirrorService.EndpointOf(System.String,BlazorNative.WebMirror.WebMirrorOptions)">
-            <summary>The variable over <paramref name="options"/>: off, or the address and port it names in place of theirs.</summary>
-        </member>
-        <member name="M:BlazorNative.WebMirror.WebMirrorService.TryEndpointOf(System.String,System.Net.IPAddress@,System.Int32@)">
-            <summary>
-            The variable's value as an address and port: <c>on</c> (every interface, a free port), a port, or
-            <c>address:port</c>, an IPv6 address in brackets; a port is 0 (a free one) or from 1024 to 65535. False, with null
-            and 0, for anything else.
-            </summary>
-        </member>
         <member name="M:BlazorNative.WebMirror.WebMirrorService.Flush">
             <summary>
             On the UI thread after each update: viewers that left dropped, those that joined added, then what changed sent, each
-            joiner's first batch the document as it stands. Nothing to do and nothing allocated with no viewer.
+            joiner's first batch the document as it stands. Nothing to do and nothing allocated with no viewer, once the count
+            says so: the last viewer may have been dropped by <see cref="M:BlazorNative.WebMirror.WebMirrorService.Receive"/>, before this update.
             </summary>
         </member>
         <member name="M:BlazorNative.WebMirror.WebMirrorService.FlushFrames">
@@ -374,28 +398,37 @@
         </member>
         <member name="T:BlazorNative.WebMirror.WebMirrorServices">
             <summary>
-            The web mirror registered by an app's native startup (Web-Mirror-Plan.md WM1), under <c>#if BLAZOR_NATIVE</c> as the
-            rest of it: <c>builder.Services.AddWebMirror();</c>. Pages, components and services do not change.
+            The web mirror an app's native startup offers (Web-Mirror-Plan.md §4): <c>builder.Services.AddWebMirror();</c>. Pages,
+            components and services do not change.
             </summary>
             <remarks>
-            <c>BLAZOR_NATIVE_WEB_MIRROR</c> wins over the startup's options, so whoever runs the app decides: <c>off</c> (or
-            <c>0</c>, <c>false</c>, <c>no</c>) serves nothing, a port or <c>address:port</c> replaces what it names, <c>on</c>
-            keeps the options.
+            The app's configuration, section <c>BlazorNative:WebMirror</c> (<see cref="F:BlazorNative.WebMirror.WebMirrorOptions.Section"/>), wins over the
+            startup's options, so whoever runs the app decides: <c>Enabled=false</c> (or <c>BLAZOR_NATIVE_WEB_MIRROR=off</c>) serves
+            nothing, <c>Address</c> and <c>Port</c> replace what they name. Only the app's call starts a mirror: configuration alone
+            never does, as the mirror has no login.
             </remarks>
         </member>
         <member name="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})">
             <summary>
-            Serves the app's window document to browsers from its first frame: <see cref="T:BlazorNative.WebMirror.WebMirrorService"/>,
-            a singleton, also an <see cref="T:BlazorNative.App.IUiPageCompanion"/> the host attaches to its page.
+            Serves the app's window document to browsers from its first frame: <see cref="T:BlazorNative.WebMirror.WebMirrorService"/>, a singleton, also
+            an <see cref="T:BlazorNative.App.IUiPageCompanion"/> the host attaches to its page; <paramref name="configure"/>'s options, then the
+            configuration's over them.
             </summary>
         </member>
         <member name="T:BlazorNative.WebMirror.WebMirrorOptions">
-            <summary>How the web mirror serves (<see cref="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})"/>).</summary>
+            <summary>How the web mirror serves (<see cref="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})"/>), each also a key of the configuration's <see cref="F:BlazorNative.WebMirror.WebMirrorOptions.Section"/>.</summary>
+        </member>
+        <member name="F:BlazorNative.WebMirror.WebMirrorOptions.Section">
+            <summary>The configuration's section whose keys are these options' names (<c>BlazorNative:WebMirror:Port</c>).</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.Enabled">
+            <summary>Whether it serves; true, the default. False offers the mirror off, for configuration to turn on (<c>Enabled=true</c>, <c>BLAZOR_NATIVE_WEB_MIRROR=on</c>).</summary>
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorOptions.Address">
             <summary>
             The address to listen on; null, the default, listens on every interface (dual-mode IPv6, or IPv4 where IPv6 is
-            unavailable).
+            unavailable). Configured as an address, or <c>address:port</c> (<c>[address]:port</c> for IPv6), which sets
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.Port"/> too unless the configuration's <c>Port</c> is set.
             </summary>
             <remarks>
             The mirror has no authentication: whoever can reach the address and port sees and drives the app. Bind
@@ -403,7 +436,7 @@
             </remarks>
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorOptions.Port">
-            <summary>The port to listen on; 0, the default, takes a free one.</summary>
+            <summary>The port to listen on; 0, the default, takes a free one; else from 1024 to 65535.</summary>
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorOptions.Started">
             <summary>
@@ -421,7 +454,9 @@
             <summary>
             The most bytes queued for a viewer and not yet taken by its socket. A viewer that falls further behind (a stalled
             tab, a slow link under a flood of changes) is dropped, its queue freed, and its script reconnects for a fresh
-            snapshot (Web-Mirror-Plan.md WM4); a message alone in the queue is always taken, however large.
+            snapshot (Web-Mirror-Plan.md WM4); a message alone in the queue is always taken, however large. The same bounds a
+            viewer's own messages waiting for the app, which takes them before it draws (a minimised or suspended app takes
+            none): past it that viewer's connection is closed.
             </summary>
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessagesPerSecond">
@@ -433,7 +468,8 @@
         <member name="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder">
             <summary>
             A published Blazor WebAssembly build of the app (its <c>wwwroot</c>), served read-only at <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppPath"/>
-            beside the mirror: each browser there runs the app itself, a session of its own. Null, the default, serves none.
+            beside the mirror: each browser there runs the app itself, a session of its own. Null, the default, serves none; a
+            relative path is the app's directory's (<see cref="P:BlazorNative.App.UiHost.AppDirectory"/>).
             </summary>
             <remarks>
             Built for <c>/</c>, as Blazor's templates are: its HTML pages are served with <c>&lt;base href="/"&gt;</c> as
@@ -442,6 +478,21 @@
         </member>
         <member name="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppPath">
             <summary>Where <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder"/> is served: an absolute path ending in <c>/</c>, outside the app's own base.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorOptions.Apply(Microsoft.Extensions.Configuration.IConfiguration)">
+            <summary>
+            The settings of <paramref name="section"/> over these options, each one that does not read as its option's value
+            reported and left as it was. Why the mirror is off when the section turned it off; else null.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorOptions.TryPort(System.String,System.Int32@)">
+            <summary>A port: 0 (a free one), or from 1024 to 65535.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorOptions.TryAddressOf(System.String,System.Net.IPAddress@,System.Nullable{System.Int32}@)">
+            <summary>
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.Address"/>'s setting: an IP address (an IPv6 one bare or in brackets), or <c>address:port</c> with an IPv6
+            address in brackets, the port as <see cref="M:BlazorNative.WebMirror.WebMirrorOptions.TryPort(System.String,System.Int32@)"/> takes it. A bare number is a port, not an address, and false.
+            </summary>
         </member>
         <member name="T:System.Text.RegularExpressions.Generated.Script_0">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the Script method.</summary>

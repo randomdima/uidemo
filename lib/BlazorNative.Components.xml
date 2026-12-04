@@ -72,14 +72,18 @@
         </member>
         <member name="F:BlazorNative.Components.BlazorNativeHost.WebMirrorVariable">
             <summary>
-            The variable that turns the web mirror on for an app whose startup does not register it (Web-Mirror-Plan.md WM1):
-            <c>on</c>, a port, or <c>address:port</c> to serve on. Its assembly must be beside the app (BlazorNative.Sdk references it).
+            The variable that adjusts the web mirror an app's startup registers (Web-Mirror-Plan.md §4): <c>off</c>, <c>on</c>,
+            a port, or <c>address:port</c>; an alias of <see cref="F:BlazorNative.Components.BlazorNativeSettings.WebMirror"/>'s keys
+            (<see cref="M:BlazorNative.Components.BlazorNativeSettings.Aliases(System.Func{System.String,System.String})"/>). It never starts a mirror the app does not register.
             </summary>
         </member>
         <member name="M:BlazorNative.Components.BlazorNativeHost.AttachCompanions(BlazorNative.App.UiPage)">
+            <summary>The app's <see cref="T:BlazorNative.App.IUiPageCompanion"/> services attached to the page; a web mirror asked for and not registered, reported.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.WebMirrorNotOffered(Microsoft.Extensions.Configuration.IConfiguration,System.Collections.Generic.IEnumerable{BlazorNative.App.IUiPageCompanion})">
             <summary>
-            The app's <see cref="T:BlazorNative.App.IUiPageCompanion"/> services attached to the page, and the web mirror when
-            <see cref="F:BlazorNative.Components.BlazorNativeHost.WebMirrorVariable"/> asks for it and the app registered none.
+            Whether the configuration turns the web mirror on (<see cref="F:BlazorNative.Components.BlazorNativeSettings.WebMirrorEnabled"/> true) for an
+            app that registered none: configuration never starts one, as the mirror has no login (Web-Mirror-Plan.md §4).
             </summary>
         </member>
         <member name="M:BlazorNative.Components.BlazorNativeHost.MarkEvents">
@@ -91,9 +95,6 @@
             else a navigation there; one outside the app's base is dropped. Run at once, so the viewer's next batch says where
             the app is.
             </summary>
-        </member>
-        <member name="M:BlazorNative.Components.BlazorNativeHost.WebMirrorType">
-            <summary>The web mirror's type when its assembly is beside the app; a constant name, so trimming keeps it where it is referenced.</summary>
         </member>
         <member name="M:BlazorNative.Components.BlazorNativeHost.StartMirrored(BlazorNative.Mirror.MirrorChannel)">
             <summary>
@@ -147,7 +148,8 @@
             <summary>
             Before each frame (the page's <see cref="P:BlazorNative.App.UiPage.BeforeFrame"/>): the components' queued work, a load of the app asked
             for (<see cref="T:BlazorNative.Components.UiNavigationManager"/>), the window's title from the page's, the listeners on the document's root
-            element, a focus by selector that waited for the first frame, then the window's frame callbacks.
+            element, a focus by selector that waited for the first frame, then the window's frame callbacks. What the host's
+            views' guests sent is taken first, as on a suspended pass, so a minimised host, which draws nothing, bounds it too.
             </summary>
         </member>
         <member name="M:BlazorNative.Components.BlazorNativeHost.Listen(BlazorNative.Dom.Element,System.Boolean)">
@@ -207,9 +209,10 @@
         <member name="T:BlazorNative.Components.BlazorNativeHostBuilder">
             <summary>
             A Blazor app's native startup (Hosting-Model-Plan.md §4, HM2), shaped as WebAssembly's <c>WebAssemblyHostBuilder</c>: the
-            app's services, configuration, logging and root components, then <see cref="M:BlazorNative.Components.BlazorNativeHostBuilder.Build"/> and run. An app's <c>Program.cs</c>
-            changes in a short <c>#if BLAZOR_NATIVE</c> block: the builder's type, and for an app whose <c>App</c> renders the whole
-            document, <see cref="M:BlazorNative.Components.UiRootComponents.AddDocument``1(System.Nullable{Microsoft.AspNetCore.Components.ParameterView})"/> in place of the web host's pipeline.
+            app's services, configuration, logging and root components, then <see cref="M:BlazorNative.Components.BlazorNativeHostBuilder.Build"/> and run. An app's startup changes
+            in its native file (<c>Program.Native.cs</c>, which BlazorNative.Sdk compiles only natively) or a short
+            <c>#if BLAZOR_NATIVE</c> block: the builder's type, and for an app whose <c>App</c> renders the whole document,
+            <see cref="M:BlazorNative.Components.UiRootComponents.AddDocument``1(System.Nullable{Microsoft.AspNetCore.Components.ParameterView})"/> in place of the web host's pipeline.
             </summary>
             <remarks>
             Hosting behaves as Blazor WebAssembly, or Server with one user: every component interactive, in process, whatever its
@@ -217,7 +220,20 @@
             </remarks>
         </member>
         <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.CreateDefault(System.String[])">
-            <summary>A builder with the defaults: settings from <c>appsettings.json</c> beside the app and in its <c>wwwroot</c>, and from <paramref name="args"/>; logging to the console.</summary>
+            <summary>
+            A builder with the defaults: settings from <c>appsettings.json</c> beside the app and in its <c>wwwroot</c>, then
+            <c>appsettings.{Environment}.json</c> in both, the environment's variables and Blazor Native's aliases
+            (<see cref="T:BlazorNative.Components.BlazorNativeSettings"/>), then <paramref name="args"/>, each later source winning; logging to the console.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.SettingsFiles">
+            <summary>
+            The settings files that exist, in their order: as Server reads its content root's and WebAssembly its static web
+            assets' (<c>wwwroot</c>), both; the environment's after.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.AddSettings(Microsoft.Extensions.Configuration.IConfigurationBuilder,System.Collections.Generic.IEnumerable{System.String},System.String[],System.Collections.IDictionary)">
+            <summary>The configuration's sources, later winning: <paramref name="files"/>, the environment (<paramref name="variables"/> standing in for the process's, for tests), <paramref name="args"/>.</summary>
         </member>
         <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.Services">
             <summary>What the app's components and services inject.</summary>
@@ -251,14 +267,14 @@
             <summary>The host page's markup, in place of reading <see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.HostPage"/> (which still places it).</summary>
         </member>
         <member name="F:BlazorNative.Components.BlazorNativeHostBuilder.StartVariable">
-            <summary>The variable that names the route an app starts at (<see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.StartPath"/>).</summary>
+            <summary>The variable that names the route an app starts at (<see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.StartPath"/>): an alias of <see cref="F:BlazorNative.Components.BlazorNativeSettings.StartPath"/>.</summary>
         </member>
         <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.StartPath">
             <summary>
             Where the app starts, relative to its base (<c>counter</c>, <c>/weather?day=2</c>): what a browser's address bar
-            gives a web app. Unless set, <see cref="F:BlazorNative.Components.BlazorNativeHostBuilder.StartVariable"/>'s value for an app in a window, and a view's
-            <see cref="P:BlazorNative.Components.UiViewConnection.StartPath"/> (the rest of its frame's <c>src</c>); the base itself when empty. A path
-            that leaves the base is reported, and the app starts at the base.
+            gives a web app. Unless set, the configuration's <see cref="F:BlazorNative.Components.BlazorNativeSettings.StartPath"/> (<see cref="F:BlazorNative.Components.BlazorNativeHostBuilder.StartVariable"/>
+            among its sources) for an app in a window, and a view's <see cref="P:BlazorNative.Components.UiViewConnection.StartPath"/> (the rest of its
+            frame's <c>src</c>); the base itself when empty. A path that leaves the base is reported, and the app starts at the base.
             </summary>
         </member>
         <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.StaticWebAssets">
@@ -269,7 +285,11 @@
             </summary>
         </member>
         <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.Build">
-            <summary>The host: the services built, with Blazor's hosting services that the app has not registered itself.</summary>
+            <summary>
+            The host: the services built, with Blazor's hosting services that the app has not registered itself. An app in a
+            window takes its platform from the configuration here (<see cref="F:BlazorNative.Components.BlazorNativeSettings.Platform"/>,
+            <see cref="P:BlazorNative.App.UiHost.ConfiguredPlatform"/>), before the host opens one.
+            </summary>
         </member>
         <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.FollowHostPageBase">
             <summary>
@@ -343,6 +363,51 @@
         </member>
         <member name="M:BlazorNative.Components.UiRootComponent.#ctor(System.Type,System.String,Microsoft.AspNetCore.Components.ParameterView)">
             <summary>A root component: its type, where it is mounted (null: the document), and its parameters.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorNativeSettings">
+            <summary>
+            The settings a native app reads from <see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.Configuration"/> (Hosting-Model-Plan.md §4), under
+            <c>BlazorNative</c>: from the app's <c>appsettings.json</c>, the environment (<c>BlazorNative__WebMirror__Enabled=false</c>)
+            and the command line (<c>--BlazorNative:Platform=Headless</c>), each later source winning. The variables read before
+            configuration was (<c>BLAZOR_NATIVE_PLATFORM</c>, <c>BLAZOR_NATIVE_START</c>, <c>BLAZOR_NATIVE_WEB_MIRROR</c>) are
+            aliases, mapped in after the environment's own form and before the command line.
+            </summary>
+            <remarks>
+            The web mirror's keys are read only when the app's startup registers the mirror (<c>AddWebMirror</c>): configuration
+            adjusts or turns off a mirror the app offers, and never starts one it does not (Web-Mirror-Plan.md §4).
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeSettings.Platform">
+            <summary>The platform a window opens on: a platform's name (<c>Headless</c>, <c>X11</c>), or <c>Default</c> for the session's (<see cref="P:BlazorNative.App.UiHost.ConfiguredPlatform"/>).</summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeSettings.StartPath">
+            <summary>The route the app starts at (<see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.StartPath"/>).</summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeSettings.WebMirror">
+            <summary>The web mirror's section: <c>Enabled</c>, <c>Address</c>, <c>Port</c>, <c>WebAppFolder</c>, <c>WebAppPath</c> and its limits, as its options name them.</summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeSettings.WebMirrorEnabled">
+            <summary>Whether a mirror the app registered serves; true by default.</summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeSettings.WebMirrorAddress">
+            <summary>The mirror's address: an IP address, or <c>address:port</c> (<c>[address]:port</c> for IPv6).</summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeSettings.WebMirrorPort">
+            <summary>The mirror's port: 0 for a free one, or 1024 to 65535.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeSettings.AddEnvironment(Microsoft.Extensions.Configuration.IConfigurationBuilder,System.Collections.IDictionary)">
+            <summary>
+            The configuration's sources from the environment: its variables in .NET's form (<c>__</c> for <c>:</c>), then the
+            aliases (<see cref="M:BlazorNative.Components.BlazorNativeSettings.Aliases(System.Func{System.String,System.String})"/>). <paramref name="variables"/> stands in for the process's, for tests.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeSettings.Aliases(System.Func{System.String,System.String})">
+            <summary>
+            The aliases' settings: <c>BLAZOR_NATIVE_PLATFORM</c> is <see cref="F:BlazorNative.Components.BlazorNativeSettings.Platform"/>, <c>BLAZOR_NATIVE_START</c>
+            <see cref="F:BlazorNative.Components.BlazorNativeSettings.StartPath"/>; <c>BLAZOR_NATIVE_WEB_MIRROR</c> sets <see cref="F:BlazorNative.Components.BlazorNativeSettings.WebMirrorEnabled"/> (false for <c>off</c>,
+            <c>0</c>, <c>false</c> or <c>no</c>, else true), and a port's value <see cref="F:BlazorNative.Components.BlazorNativeSettings.WebMirrorPort"/>, an address's
+            <see cref="F:BlazorNative.Components.BlazorNativeSettings.WebMirrorAddress"/>.
+            </summary>
         </member>
         <member name="T:BlazorNative.Components.BlazorNativeViews">
             <summary>
@@ -425,6 +490,12 @@
         </member>
         <member name="M:BlazorNative.Components.BlazorNativeViews.Attach(BlazorNative.App.UiPage,BlazorNative.Layout.ITextPort)">
             <summary>Shows the views in <paramref name="page"/>'s frames, laid out with <paramref name="text"/>: applied before each update, told after it, the host woken by their batches.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Take">
+            <summary>
+            On a pass of the host's loop, drawing or not: what the guests sent taken, so a host that does not draw (minimised,
+            suspended) still bounds it (<see cref="M:BlazorNative.Mirror.MirrorViews.Take"/>).
+            </summary>
         </member>
         <member name="P:BlazorNative.Components.BlazorNativeViews.Mirror">
             <summary>The page's views by source, once attached.</summary>
