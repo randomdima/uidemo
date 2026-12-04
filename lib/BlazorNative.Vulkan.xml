@@ -6,9 +6,8 @@
     <members>
         <member name="T:BlazorNative.Vulkan.Glue.Gpu">
             <summary>
-            Plain Vulkan through an unmodified binding (Vortice.Vulkan): an instance, the first physical device with a compute
-            (or graphics) queue, a device with one queue, and the few helpers the samples share. Nothing here knows it runs on
-            os.net.
+            Plain Vulkan through an unmodified binding (Vortice.Vulkan): an instance, the first physical device with a graphics
+            queue, a device with one queue, and the helpers the renderer and the screen share. Nothing here knows it runs on os.net.
             </summary>
         </member>
         <member name="F:BlazorNative.Vulkan.Glue.Gpu.Vulkan13">
@@ -17,11 +16,20 @@
             and barriers stand in (<see cref="T:BlazorNative.Vulkan.Glue.Barriers"/>, <see cref="T:BlazorNative.Vulkan.Glue.GraphicsPipelines"/>).
             </summary>
         </member>
+        <member name="F:BlazorNative.Vulkan.Glue.Gpu.PresentWait">
+            <summary>
+            VK_KHR_present_id and VK_KHR_present_wait are enabled with their features: presents carry ids, and a frame can wait
+            until the one before it is shown (<see cref="M:BlazorNative.Vulkan.Glue.ScreenPresenter.WaitForShown(System.Int32)"/>, Tech-Debt S64). Only on a device made to
+            present (VK_KHR_swapchain asked for) that offers both.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.Glue.Gpu.PresentWaitExtensions">
+            <summary>The device extensions <see cref="F:BlazorNative.Vulkan.Glue.Gpu.PresentWait"/> enables beside the ones asked for.</summary>
+        </member>
         <member name="F:BlazorNative.Vulkan.Glue.Gpu.TimestampValidBits">
             <summary>The queue's timestamps: how many bits count (0: it has none) and nanoseconds per tick.</summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.Glue.Gpu.#ctor(System.String,System.Boolean,System.String[],System.String[],System.String,System.Boolean)">
-            <param name="graphics">A queue that draws too, and on Vulkan 1.3, a device with dynamic rendering and synchronization2 enabled.</param>
+        <member name="M:BlazorNative.Vulkan.Glue.Gpu.#ctor(System.String,System.String[],System.String[],System.String,System.Boolean)">
             <param name="instanceExtensions">Instance extensions to enable (a surface's).</param>
             <param name="deviceExtensions">Device extensions to enable (VK_KHR_swapchain).</param>
             <param name="preferredDevice">Part of the name of the device to use when there is one (llvmpipe: lavapipe, for reproducible frames).</param>
@@ -30,17 +38,17 @@
         <member name="M:BlazorNative.Vulkan.Glue.Gpu.Pick(Vortice.Vulkan.VkPhysicalDevice*,System.UInt32,Vortice.Vulkan.VkQueueFlags,System.String,System.UInt32@)">
             <summary>The preferred device if there is one, else a discrete GPU, else the first device; its first queue family with <paramref name="needed"/>.</summary>
         </member>
+        <member name="M:BlazorNative.Vulkan.Glue.Gpu.OffersPresentWait">
+            <summary>The physical device offers VK_KHR_present_id and VK_KHR_present_wait, and supports both features.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.Gpu.PresentWaitUsable(System.String[],System.Boolean,System.Boolean)">
+            <summary>Both extensions of <see cref="F:BlazorNative.Vulkan.Glue.Gpu.PresentWaitExtensions"/> are among <paramref name="offered"/> and both features supported.</summary>
+        </member>
         <member name="M:BlazorNative.Vulkan.Glue.Gpu.MemoryType(System.UInt32,Vortice.Vulkan.VkMemoryPropertyFlags)">
             <summary>A memory type the buffer can use with <paramref name="wanted"/> properties, if any.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.Gpu.CreateBuffer(System.UInt64,System.Boolean,Vortice.Vulkan.VkBufferUsageFlags)">
             <summary>A storage (or vertex) buffer with its own memory: host-visible and mapped, or device-local.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.Gpu.CreateKernel(System.UInt32[],System.Int32,System.UInt32,System.Int32)">
-            <summary>A compute pipeline from SPIR-V with <paramref name="bindings"/> storage buffers in set 0 and push constants.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.Gpu.CreateKernel``1(System.UInt32[],System.Int32)">
-            <summary>A compute pipeline whose push constants are a <typeparamref name="TPush"/>.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.VulkanFailure">
             <summary>A failed Vulkan call, with its result (VK_ERROR_DEVICE_LOST when the GPU went away).</summary>
@@ -51,26 +59,8 @@
         <member name="T:BlazorNative.Vulkan.Glue.GpuImage">
             <summary>An optimally tiled 2D image in device-local memory, with a view of its one level and its layers (an array view when <paramref name="layers"/> is not 1).</summary>
         </member>
-        <member name="T:BlazorNative.Vulkan.Glue.Kernel">
-            <summary>A compute pipeline and descriptor sets of storage buffers for it.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.Kernel.Record(Vortice.Vulkan.VkCommandBuffer,System.Int32,System.Void*,System.UInt32,System.UInt32,System.UInt32,System.UInt32)">
-            <summary>Binds the pipeline with set <paramref name="set"/> and dispatches into <paramref name="commands"/>, without a barrier.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.Kernel.Bind(System.Int32,BlazorNative.Vulkan.Glue.GpuBuffer[])">
-            <summary>Points set <paramref name="set"/>'s bindings at <paramref name="buffers"/>, in order.</summary>
-        </member>
         <member name="T:BlazorNative.Vulkan.Glue.CommandRecorder">
             <summary>One command buffer and a fence: record, submit, wait; reusable without allocating.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.CommandRecorder.Dispatch(BlazorNative.Vulkan.Glue.Kernel,System.Int32,System.Void*,System.UInt32,System.UInt32,System.UInt32,System.UInt32)">
-            <summary>Binds <paramref name="kernel"/> with its set <paramref name="set"/> and dispatches; then a barrier makes its writes visible.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.CommandRecorder.Dispatch``1(BlazorNative.Vulkan.Glue.Kernel,System.Int32,``0@,System.UInt32,System.UInt32,System.UInt32)">
-            <summary><see cref="M:BlazorNative.Vulkan.Glue.CommandRecorder.Dispatch(BlazorNative.Vulkan.Glue.Kernel,System.Int32,System.Void*,System.UInt32,System.UInt32,System.UInt32,System.UInt32)"/> with <paramref name="pushConstants"/> as the push constants.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.CommandRecorder.Copy(BlazorNative.Vulkan.Glue.GpuBuffer,BlazorNative.Vulkan.Glue.GpuBuffer,System.UInt64)">
-            <summary>Copies the first <paramref name="bytes"/> of <paramref name="from"/> into <paramref name="to"/>; then a barrier makes them visible.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.CommandRecorder.SubmitAndWait">
             <summary>Submits the recording and waits for the GPU to finish it.</summary>
@@ -100,35 +90,36 @@
         <member name="M:BlazorNative.Vulkan.Glue.GraphicsPipelines.SetViewport(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkCommandBuffer,Vortice.Vulkan.VkExtent2D)">
             <summary>A viewport and scissor covering <paramref name="extent"/>.</summary>
         </member>
+        <member name="T:BlazorNative.Vulkan.Glue.IPresenter">
+            <summary>What <see cref="T:BlazorNative.Vulkan.UiScreen"/> presents through: a swapchain on a surface, or an image off the screen.</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.Glue.OffscreenPresenter">
+            <summary>
+            A screen with no surface (<see cref="F:BlazorNative.Vulkan.UiSurfaceKind.Offscreen"/>, the headless platform): each frame is drawn into one
+            image of the requested extent and submitted, never shown. One frame in flight: a present waits for the one before it.
+            On dispose the last frame is read back for the surface's <see cref="P:BlazorNative.Vulkan.UiSurface.LastFrame"/>, if it has one.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.Glue.OffscreenPresenter._written">
+            <summary>How the last frame left the image; null before the first, and after a new image.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.OffscreenPresenter.SurfaceChanged">
+            <summary>Whether the requested extent differs from the image's; makes the image anew at it if so.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.OffscreenPresenter.DeliverLastFrame">
+            <summary>Reads the last frame back for <see cref="F:BlazorNative.Vulkan.Glue.OffscreenPresenter._lastFrame"/>, once the GPU finished it.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.OffscreenPresenter.Dispose">
+            <summary>Destroys everything it made, the device lost or not; the last frame goes to the sink only while the device lives.</summary>
+        </member>
         <member name="T:BlazorNative.Vulkan.Glue.ImageWrite">
-            <summary>How a scene leaves the image it drew: its layout, and the stage and access of the last write.</summary>
+            <summary>How a frame leaves the image it drew: its layout, and the stage and access of the last write.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.ImageWrite.#ctor(Vortice.Vulkan.VkImageLayout,Vortice.Vulkan.VkPipelineStageFlags2,Vortice.Vulkan.VkAccessFlags2)">
-            <summary>How a scene leaves the image it drew: its layout, and the stage and access of the last write.</summary>
+            <summary>How a frame leaves the image it drew: its layout, and the stage and access of the last write.</summary>
         </member>
-        <member name="T:BlazorNative.Vulkan.Glue.IScene">
-            <summary>
-            What a sample shows: each frame recorded into a B8G8R8A8 image of any size (a swapchain's or an off-screen one), and
-            a check of a frame read back. Advancing, recording and checking run on the app's thread; the first two allocate nothing.
-            </summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.IScene.Advance(System.Int64,System.Double)">
-            <summary>Sets the scene to frame <paramref name="frame"/>, <paramref name="seconds"/> into the run.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.IScene.Record(Vortice.Vulkan.VkCommandBuffer,Vortice.Vulkan.VkImage,Vortice.Vulkan.VkImageView,Vortice.Vulkan.VkFramebuffer,Vortice.Vulkan.VkExtent2D)">
-            <summary>
-            Records the frame into <paramref name="image"/>, from UNDEFINED, leaving it as <see cref="P:BlazorNative.Vulkan.Glue.IScene.Written"/> says;
-            <paramref name="framebuffer"/> is the target's on <paramref name="view"/> for <see cref="P:BlazorNative.Vulkan.Glue.IScene.RenderPass"/> (null without one).
-            </summary>
-        </member>
-        <member name="P:BlazorNative.Vulkan.Glue.IScene.RenderPass">
-            <summary>The render pass the scene draws in (Vulkan 1.1), for which a target keeps a framebuffer per image view; null for none.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.IScene.Check(System.ReadOnlySpan{System.UInt32},System.Int32,System.Int32)">
-            <summary>Checks the frame last recorded, read back (one word per pixel, <paramref name="width"/> per row); returns the failures, each described on the console.</summary>
-        </member>
-        <member name="P:BlazorNative.Vulkan.Glue.IScene.Checked">
-            <summary>What a passed check showed, for the console.</summary>
+        <member name="F:BlazorNative.Vulkan.Glue.ImageWrite.ColourAttachment">
+            <summary>As <see cref="M:BlazorNative.Vulkan.UiRenderer.Record(Vortice.Vulkan.VkCommandBuffer,Vortice.Vulkan.VkImage,Vortice.Vulkan.VkImageView,Vortice.Vulkan.VkFramebuffer,Vortice.Vulkan.VkExtent2D)"/> leaves it.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.Barriers">
             <summary>
@@ -144,41 +135,41 @@
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.Barriers.ReadBack(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkCommandBuffer,Vortice.Vulkan.VkImage,BlazorNative.Vulkan.Glue.ImageWrite,Vortice.Vulkan.VkExtent2D,BlazorNative.Vulkan.Glue.GpuBuffer)">
             <summary>
-            Moves an image a scene wrote (<paramref name="written"/>) to TRANSFER_SRC_OPTIMAL and copies it into
+            Moves an image a frame wrote (<paramref name="written"/>) to TRANSFER_SRC_OPTIMAL and copies it into
             <paramref name="buffer"/>, made visible to the host.
             </summary>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.Framebuffers">
             <summary>
-            A scene's framebuffers on a target's image views (Vulkan 1.1's render pass path), made on first use and kept as long as
+            A render pass's framebuffers on a target's image views (Vulkan 1.1's render pass path), made on first use and kept as long as
             the views: a target drops them when it destroys its views (a swapchain made anew). Holds none with dynamic rendering.
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.Framebuffers.#ctor(BlazorNative.Vulkan.Glue.Gpu)">
             <summary>
-            A scene's framebuffers on a target's image views (Vulkan 1.1's render pass path), made on first use and kept as long as
+            A render pass's framebuffers on a target's image views (Vulkan 1.1's render pass path), made on first use and kept as long as
             the views: a target drops them when it destroys its views (a swapchain made anew). Holds none with dynamic rendering.
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.Framebuffers.For(Vortice.Vulkan.VkRenderPass,System.Int32,System.Int32,Vortice.Vulkan.VkImageView,Vortice.Vulkan.VkExtent2D)">
             <summary>The framebuffer on view <paramref name="index"/> of <paramref name="count"/> for <paramref name="pass"/>; null for a null pass.</summary>
-            <remarks>A different pass (another scene) drops the others, waiting for the device first.</remarks>
+            <remarks>A different pass (another renderer's) drops the others, waiting for the device first.</remarks>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.Framebuffers.Drop">
             <summary>Destroys them all, once the GPU is done with them; the next <see cref="M:BlazorNative.Vulkan.Glue.Framebuffers.For(Vortice.Vulkan.VkRenderPass,System.Int32,System.Int32,Vortice.Vulkan.VkImageView,Vortice.Vulkan.VkExtent2D)"/> makes them anew.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.OffscreenTarget">
-            <summary>An image a scene is drawn into off the screen, and a host-visible buffer it is read back into.</summary>
+            <summary>An image a renderer draws into off the screen, and a host-visible buffer it is read back into.</summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.Glue.OffscreenTarget.Record(Vortice.Vulkan.VkCommandBuffer,BlazorNative.Vulkan.Glue.IScene,System.Boolean)">
+        <member name="M:BlazorNative.Vulkan.Glue.OffscreenTarget.Record(Vortice.Vulkan.VkCommandBuffer,BlazorNative.Vulkan.UiRenderer,System.Boolean)">
             <summary>Records a frame; with <paramref name="readBack"/>, copies it into <see cref="P:BlazorNative.Vulkan.Glue.OffscreenTarget.Pixels"/> too.</summary>
             <remarks>The copy into host-cached memory costs the GPU about 12 ms per 1280×800 frame (RX 9070 XT, also without
             Venus), so only a frame that is looked at is read back.</remarks>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.ScreenPresenter">
             <summary>
-            A scene on a surface: VK_KHR_display's one display (a plane surface on its mode) or a window's, and a FIFO (or MAILBOX)
-            swapchain, as plain Vulkan through Vortice.Vulkan. Two frames in flight, each with its command buffer, fence and acquire
+            A renderer's frames on a surface: VK_KHR_display's one display (a plane surface on its mode) or a window's, and a FIFO
+            (or MAILBOX) swapchain, as plain Vulkan through Vortice.Vulkan. Two frames in flight, each with its command buffer, fence and acquire
             semaphore; a render-done semaphore per image. Recreates the swapchain when it is suboptimal or out of date (the window
             was resized). A window's surface leaves the extent to the swapchain: then it is <see cref="P:BlazorNative.Vulkan.Glue.ScreenPresenter.RequestedExtent"/>.
             </summary>
@@ -195,11 +186,11 @@
         <member name="P:BlazorNative.Vulkan.Glue.ScreenPresenter.RequestedExtent">
             <summary>The extent for a surface that leaves it to the swapchain (a window's size); a display's surface has its own.</summary>
         </member>
+        <member name="P:BlazorNative.Vulkan.Glue.ScreenPresenter.CanReadBack">
+            <summary>The swapchain's images can be copied from (TRANSFER_SRC, where the surface supports it): a present reads its frame back only then.</summary>
+        </member>
         <member name="P:BlazorNative.Vulkan.Glue.ScreenPresenter.Translucent">
             <summary>The compositor blends the frames' alpha (premultiplied) with what is behind the window: asked for, and the surface supports it.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.TryCreate(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkFormat,System.Boolean,System.String@)">
-            <summary>The first display's surface and a swapchain on it; null, with the reason, when there is no screen to present to.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.TryCreate(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkSurfaceKHR,Vortice.Vulkan.VkFormat,System.Boolean,Vortice.Vulkan.VkExtent2D,System.String@,System.Boolean)">
             <summary>
@@ -208,8 +199,14 @@
             with what is behind, where the surface can (a window's frame with its shadow).
             </summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.CreateDisplaySurface(BlazorNative.Vulkan.Glue.Gpu,System.String@)">
-            <summary>A plane surface on the first display's first mode (VK_KHR_display); null, with the reason, when there is no display.</summary>
+        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.CreateDisplaySurface(BlazorNative.Vulkan.Glue.Gpu,System.String@,BlazorNative.Vulkan.UiDisplay@)">
+            <summary>
+            A plane surface on the first display's native mode (<see cref="M:BlazorNative.Vulkan.UiDisplay.ChooseMode(System.Int32,System.Int32,System.ReadOnlySpan{BlazorNative.Vulkan.UiDisplayMode})"/>), on the first plane that
+            supports the display; null, with the reason, when there is no display. <paramref name="display"/>: what it reports.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.PlaneFor(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkDisplayKHR)">
+            <summary>The first plane that can show <paramref name="display"/>; 0 when none says so, as before planes were asked.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.ExtentFor(Vortice.Vulkan.VkSurfaceCapabilitiesKHR@)">
             <summary>
@@ -224,7 +221,7 @@
         <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.CreateSwapchain(Vortice.Vulkan.VkSwapchainKHR)">
             <summary>
             A swapchain at the surface's extent, replacing <paramref name="old"/>. A zero extent (a minimised window) makes none:
-            <see cref="M:BlazorNative.Vulkan.Glue.ScreenPresenter.Present(BlazorNative.Vulkan.Glue.IScene,BlazorNative.Vulkan.Glue.GpuBuffer)"/> draws nothing until the surface has a size again.
+            <see cref="M:BlazorNative.Vulkan.Glue.ScreenPresenter.Present(BlazorNative.Vulkan.UiRenderer,BlazorNative.Vulkan.Glue.GpuBuffer)"/> draws nothing until the surface has a size again.
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.SurfaceChanged">
@@ -236,6 +233,9 @@
             The surface is asked (a round trip to the driver) only when the requested extent changed since it was last asked, or
             <see cref="F:BlazorNative.Vulkan.Glue.ScreenPresenter.SurfacePollMilliseconds"/> after; a present that finds the swapchain out of date or suboptimal asks too.
             </remarks>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.DestroySwapchain(Vortice.Vulkan.VkSwapchainKHR,System.Boolean)">
+            <param name="disposing">The device's state is not checked: a lost device still has its objects destroyed.</param>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.ScreenPresenter.FrameTimes">
             <summary>What a frame cost the app's thread: waiting for an image, then recording, submitting and the present call, in milliseconds.</summary>
@@ -251,17 +251,76 @@
             <see cref="P:BlazorNative.Vulkan.Glue.ScreenPresenter.FrameTimes.Shown"/> when it was not drawn, or the present found it out of date (and so did not reach the surface).
             </remarks>
         </member>
-        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.Present(BlazorNative.Vulkan.Glue.IScene,BlazorNative.Vulkan.Glue.GpuBuffer)">
+        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.Present(BlazorNative.Vulkan.UiRenderer,BlazorNative.Vulkan.Glue.GpuBuffer)">
             <summary>
-            Draws one frame of <paramref name="scene"/> and presents it; with <paramref name="readBack"/>, also copies the
-            image into it and waits for that. Recreates the swapchain when the screen asks for another size, which waits for
-            the device first, so a scene may replace what its frames use when it sees a new extent.
+            Draws one frame of <paramref name="renderer"/> and presents it; with <paramref name="readBack"/>, where
+            <see cref="P:BlazorNative.Vulkan.Glue.ScreenPresenter.CanReadBack"/>, also copies the image into it and waits for that. Recreates the swapchain when the screen
+            asks for another size, which waits for the device first, so a renderer may replace what its frames use when it sees
+            a new extent.
             </summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.ScreenPresenter.PresentWait">
+            <summary>Presents carry ids and <see cref="M:BlazorNative.Vulkan.Glue.ScreenPresenter.WaitForShown(System.Int32)"/> waits (VK_KHR_present_wait, <see cref="F:BlazorNative.Vulkan.Glue.Gpu.PresentWait"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.WaitForShown(System.Int32)">
+            <summary>
+            Waits until the last present is shown, where the device has present wait and that present was not waited for yet, at
+            most <paramref name="timeoutMilliseconds"/> (a hidden window shows nothing); the milliseconds waited.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.MeasureShown">
+            <summary>Starts measuring when presents are shown (<see cref="T:BlazorNative.Vulkan.Glue.ShownMeter"/>); false where the device has no present wait.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.TakeShown(System.Collections.Generic.List{System.Double})">
+            <summary>Moves the times from present to shown measured since the last call into <paramref name="into"/>, in milliseconds.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.ScreenPresenter.Dispose">
+            <summary>Destroys everything it made, the device lost or not.</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.Glue.PresentIds">
+            <summary>
+            The ids a swapchain's presents carry (VK_KHR_present_id), and which of them a frame still waits for before it draws
+            (Tech-Debt S64). They rise from 1 on each swapchain, one per present that reached the surface: one that found the
+            swapchain out of date did not, and its swapchain is made anew, with ids from 1 again (<c>default</c>).
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.PresentIds.Last">
+            <summary>The last present's id; 0 before the first.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.PresentIds.Waited">
+            <summary>The last id waited for, until shown or given up on.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.PresentIds.Next">
+            <summary>The id the next present carries.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.PresentIds.Pending">
+            <summary>A present reached the surface and was not waited for.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.PresentIds.Presented(Vortice.Vulkan.VkResult)">
+            <summary>The present carrying <see cref="P:BlazorNative.Vulkan.Glue.PresentIds.Next"/> returned <paramref name="result"/>; whether it reached the surface, and so took the id.</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.Glue.ShownMeter">
+            <summary>
+            When presents are shown (Tech-Debt S64's measurement, through <c>BLAZOR_NATIVE_METRICS</c>): a thread of its own waits
+            for each id in turn (VK_KHR_present_wait) and keeps, per moment something was shown, the time from the newest present
+            shown then to that moment, so a frame MAILBOX replaced counts with the one that replaced it.
+            </summary>
+            <remarks>
+            vkWaitForPresentKHR may run while other threads use the swapchain, but not while it is destroyed: the thread holds
+            <see cref="F:BlazorNative.Vulkan.Glue.ShownMeter._gate"/> for each wait, of at most <see cref="F:BlazorNative.Vulkan.Glue.ShownMeter.WaitNanoseconds"/>, and <see cref="M:BlazorNative.Vulkan.Glue.ShownMeter.Use(Vortice.Vulkan.VkSwapchainKHR,System.UInt64)"/> takes it before the
+            presenter destroys a swapchain.
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Vulkan.Glue.ShownMeter.SameMoment">
+            <summary>Completions closer than this are one moment: the same refresh.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.ShownMeter.Use(Vortice.Vulkan.VkSwapchainKHR,System.UInt64)">
+            <summary>Measures <paramref name="swapchain"/>'s presents after id <paramref name="presentedBefore"/>; null for none, once no wait is on the one before.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.Timestamps">
             <summary>
             GPU timestamps (vkCmdWriteTimestamp, core since Vulkan 1.0) in a ring of slots, one per frame a renderer keeps in
-            flight. A slot's results are read when the slot is next begun: the frame that wrote them has finished by then, so
+            flight. A slot's results are read before the slot is next begun: the frame that wrote them has finished by then, so
             reading never waits.
             </summary>
         </member>
@@ -269,17 +328,104 @@
             <summary>Timestamps for <paramref name="slots"/> slots of <paramref name="perSlot"/>; null where the queue has none.</summary>
             <remarks>Also null where the driver lacks the entry points: os.net's front end has null ones for what it does not forward.</remarks>
         </member>
-        <member name="M:BlazorNative.Vulkan.Glue.Timestamps.Begin(Vortice.Vulkan.VkCommandBuffer,System.Int32,System.Span{System.UInt64})">
+        <member name="M:BlazorNative.Vulkan.Glue.Timestamps.TryRead(System.Int32,System.Span{System.UInt64})">
             <summary>
-            Reads <paramref name="slot"/>'s results from its last use into <paramref name="ticks"/>, if they are all there,
-            and records the reset of its queries for this use; true when read.
+            Reads <paramref name="slot"/>'s results from its last use into <paramref name="ticks"/>, if they are all there and
+            were not read yet; true when read.
             </summary>
+            <remarks>A round trip to the host on os.net's Venus front end: kept out of a frame's timed sections.</remarks>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.Timestamps.Begin(Vortice.Vulkan.VkCommandBuffer,System.Int32)">
+            <summary>Records the reset of <paramref name="slot"/>'s queries for this use.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.Timestamps.Write(Vortice.Vulkan.VkCommandBuffer,System.Int32,System.Int32,Vortice.Vulkan.VkPipelineStageFlags)">
             <summary>Writes query <paramref name="query"/> of <paramref name="slot"/> once the work before it has passed <paramref name="stage"/>.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.Timestamps.Milliseconds(System.UInt64,System.UInt64)">
             <summary>The time between two ticks, across the counter's wrap.</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.UiDisplayMode">
+            <summary>A display mode: its visible region in px and its refresh rate in millihertz, as VkDisplayModeParametersKHR has them.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiDisplayMode.#ctor(System.Int32,System.Int32,System.Int32)">
+            <summary>A display mode: its visible region in px and its refresh rate in millihertz, as VkDisplayModeParametersKHR has them.</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.UiDisplay">
+            <summary>
+            The display a VK_KHR_display screen shows on (HiDPI-Plan.md §3.2, H4): what it reports, the mode chosen on it, and the
+            device pixel ratio its physical size suggests. Its choices are pure functions of the reported values, so recorded
+            displays test them.
+            </summary>
+            <param name="PhysicalWidth">The panel's own resolution (<c>physicalResolution</c>); 0 when the driver does not know it.</param>
+            <param name="WidthMillimetres">The visible area's size (<c>physicalDimensions</c>, from the EDID); 0 when unknown.</param>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiDisplay.#ctor(System.String,System.Int32,System.Int32,System.Int32,System.Int32,BlazorNative.Vulkan.UiDisplayMode)">
+            <summary>
+            The display a VK_KHR_display screen shows on (HiDPI-Plan.md §3.2, H4): what it reports, the mode chosen on it, and the
+            device pixel ratio its physical size suggests. Its choices are pure functions of the reported values, so recorded
+            displays test them.
+            </summary>
+            <param name="PhysicalWidth">The panel's own resolution (<c>physicalResolution</c>); 0 when the driver does not know it.</param>
+            <param name="WidthMillimetres">The visible area's size (<c>physicalDimensions</c>, from the EDID); 0 when unknown.</param>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDisplay.PhysicalWidth">
+            <summary>The panel's own resolution (<c>physicalResolution</c>); 0 when the driver does not know it.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDisplay.WidthMillimetres">
+            <summary>The visible area's size (<c>physicalDimensions</c>, from the EDID); 0 when unknown.</summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.UiDisplay.ReferenceDpi">
+            <summary>Ratio 1's density: CSS's reference px is 1/96 in (CSS Values 4 §6.2), at a desk's distance.</summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.UiDisplay.MaximumDpi">
+            <summary>
+            Above this the size cannot be the display's: the densest phone panels are about 560 dpi. Lower densities are
+            plausible (a large TV is 40) and give 1.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.UiDisplay.SizeAllowance">
+            <summary>
+            The density counts this much more before it is rounded down: an EDID's basic size is whole centimetres, up to
+            5 mm (about 1.5 % of a panel's width) smaller than the panel, which would otherwise drop a display at a whole step
+            to the step below.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.UiDisplay.AspectTolerance">
+            <summary>Px and mm whose aspects differ by more than this are not the same rectangle: the size is not the display's.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDisplay.Native">
+            <summary>The mode is the panel's own resolution, so nothing scales the image to it.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDisplay.Dpi">
+            <summary>The mode's density in dots per inch over the reported size; null when there is no size, or one that is not the display's.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDisplay.Ratio">
+            <summary>The device pixel ratio its density suggests (<see cref="M:BlazorNative.Vulkan.UiDisplay.RatioFor(System.Int32,System.Int32,System.Int32,System.Int32)"/>), for the mode's px.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiDisplay.ChooseMode(System.Int32,System.Int32,System.ReadOnlySpan{BlazorNative.Vulkan.UiDisplayMode})">
+            <summary>
+            The index of the native mode in <paramref name="modes"/>: of those whose visible region is the physical
+            resolution, the highest refresh rate, the first listed at equal rates. Without one (an unknown resolution, or
+            none of its size), the first listed, which drivers make the preferred one (Linux sorts it first). -1 for none.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiDisplay.RatioFor(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            The ratio for <paramref name="width"/> by <paramref name="height"/> px shown over the given millimetres: the density
+            against <see cref="F:BlazorNative.Vulkan.UiDisplay.ReferenceDpi"/>, with <see cref="F:BlazorNative.Vulkan.UiDisplay.SizeAllowance"/>, rounded down to a quarter, between 1 and
+            <see cref="F:BlazorNative.Vulkan.UiDisplay.MaximumRatio"/>. 1 for no size or one that is not the display's (<see cref="M:BlazorNative.Vulkan.UiDisplay.Density(System.Int32,System.Int32,System.Int32,System.Int32)"/>).
+            </summary>
+            <remarks>Rounded down: a display between two steps gets the smaller UI, which keeps more of a page on it.</remarks>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiDisplay.Density(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            Px along the diagonal per inch of it; null when a size is 0, is an aspect ratio rather than a size (16×9 or 16×10
+            at cm, mm or tenths of a mm: TVs and projectors put them in the EDID, as this machine's LG TV does with 160×90 cm),
+            is not the shape of the px (<see cref="F:BlazorNative.Vulkan.UiDisplay.AspectTolerance"/>), or is denser than <see cref="F:BlazorNative.Vulkan.UiDisplay.MaximumDpi"/>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiDisplay.Describe">
+            <summary>What it reports and what was chosen, for the console.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.QuadInstance">
             <summary>quad.frag's instance (ui.glsl's QuadEntry: its Quad, then its rounded clip): nine vec4s.</summary>
@@ -288,7 +434,7 @@
             <summary>glyph.frag's instance (ui.glsl's Glyph): four ivec4s.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.ImageInstance">
-            <summary>image.frag's instance (ui.glsl's Picture): three vec4s.</summary>
+            <summary>image.frag's instance (ui.glsl's Picture): a vec4, two ivec4s, then two vec4s: a tile and the steps between tiles.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.RoundedClipInstance">
             <summary>
@@ -298,8 +444,9 @@
         </member>
         <member name="T:BlazorNative.Vulkan.TransformInstance">
             <summary>
-            ui.glsl's Transform (Interaction-Plan.md §4.8): a display-list transform's matrix and its inverse, how much it scales
-            lengths, and the target clip in force where it was pushed; five vec4s. Entry 0 is the identity.
+            ui.glsl's Transform (Interaction-Plan.md §4.8): a display-list transform's matrix and its inverse, the target pixels
+            per local unit across an edge of constant x and of constant y, and the target clip in force where it was pushed;
+            five vec4s. Entry 0 is the identity.
             </summary>
         </member>
         <member name="T:BlazorNative.Vulkan.UiDrawKinds">
@@ -329,16 +476,19 @@
             while its content does not overlap.
             </remarks>
         </member>
+        <member name="T:BlazorNative.Vulkan.UiRenderer.Tests">
+            <summary>What a pipeline's fragment shader tests (Tests in ui.glsl).</summary>
+        </member>
         <member name="T:BlazorNative.Vulkan.UiRenderer.Batch">
             <summary>
-            Consecutive instances of one kind (and for images, one texture: an image id), all under a rounded clip or none:
-            those under one are drawn by the pipelines that test it.
+            Consecutive instances of one kind (and for images, one texture: an image id), all needing the same tests: under a
+            rounded clip or none, transformed or none. Each batch is drawn by the pipeline making its tests.
             </summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.Batch.#ctor(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,System.Boolean,System.Int32)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Batch.#ctor(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,BlazorNative.Vulkan.UiRenderer.Tests,System.Int32)">
             <summary>
-            Consecutive instances of one kind (and for images, one texture: an image id), all under a rounded clip or none:
-            those under one are drawn by the pipelines that test it.
+            Consecutive instances of one kind (and for images, one texture: an image id), all needing the same tests: under a
+            rounded clip or none, transformed or none. Each batch is drawn by the pipeline making its tests.
             </summary>
         </member>
         <member name="T:BlazorNative.Vulkan.UiRenderer.ClipInForce">
@@ -365,6 +515,12 @@
             matrices, Performance-Plan.md P18); -1 when it built the instances anew.
             </summary>
         </member>
+        <member name="P:BlazorNative.Vulkan.UiRenderer.GlyphsLeftOut">
+            <summary>
+            Glyphs the last build of instances left out: its frame needed more masks than the glyph cache holds grown
+            (<see cref="P:BlazorNative.Paint.IGlyphCache.Grows"/>, Tech-Debt S79).
+            </summary>
+        </member>
         <member name="P:BlazorNative.Vulkan.UiRenderer.Version">
             <summary>Changes with every list given: a screen shows a new frame only when it did.</summary>
         </member>
@@ -386,6 +542,12 @@
         <member name="P:BlazorNative.Vulkan.UiRenderer.GpuTimesRead">
             <summary>How many frames' GPU times were read: changes when <see cref="P:BlazorNative.Vulkan.UiRenderer.LastGpuTime"/> does.</summary>
         </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.ReadGpuTime">
+            <summary>
+            Reads the GPU times of the frame that last used the next frame's slot, if they are there and not read yet. Called
+            before the next <see cref="M:BlazorNative.Vulkan.UiRenderer.Record(Vortice.Vulkan.VkCommandBuffer,Vortice.Vulkan.VkImage,Vortice.Vulkan.VkImageView,Vortice.Vulkan.VkFramebuffer,Vortice.Vulkan.VkExtent2D)"/>, outside its timing: on os.net's Venus guest the read is a round trip to the host.
+            </summary>
+        </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.SetDisplayList(BlazorNative.Paint.DisplayList)">
             <summary>
             The page's display list, drawn by every frame recorded until the next is given: its instances and batches are
@@ -405,11 +567,40 @@
             the window frame's kept. A frame builds them itself; calling this first keeps their cost out of its recording.
             </summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.RewriteTransforms(BlazorNative.Paint.DisplayList)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.RewriteTransforms(BlazorNative.Paint.DisplayList,System.Int64@)">
             <summary>
             Rewrites the page's transform entries whose matrix <paramref name="list"/> changed, its other instances kept; false,
             and the instances to be built anew, when the entries do not match the list's or a changed one places text.
             </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.TrackMotion(BlazorNative.Paint.DisplayList,System.Int64@)">
+            <summary>
+            Records which of the page's transforms move: those whose matrix changed in this build and the one before. A build
+            that rewrites transforms in place records those it rewrites (<see cref="M:BlazorNative.Vulkan.UiRenderer.RewriteTransforms(BlazorNative.Paint.DisplayList,System.Int64@)"/>).
+            </summary>
+            <param name="now">The build's timestamp, read once when first needed: 0 until then.</param>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Moves(BlazorNative.Paint.DisplayList,System.Int32)">
+            <summary>Entry <paramref name="transform"/> of <paramref name="list"/> moves (<see cref="M:BlazorNative.Vulkan.UiRenderer.TrackMotion(BlazorNative.Paint.DisplayList,System.Int64@)"/>).</summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.UiRenderer.SettleDelayMilliseconds">
+            <summary>How long text sampled while its transform moved waits for the motion to stop before <see cref="M:BlazorNative.Vulkan.UiRenderer.Settle"/> places it.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiRenderer.SettleMilliseconds">
+            <summary>
+            Milliseconds until <see cref="M:BlazorNative.Vulkan.UiRenderer.Settle"/> has text to place through its matrix again, 0 when it has now; -1 when no
+            text drawn is sampled because its transform moves. A host waiting for input waits no longer than this.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Settle">
+            <summary>
+            Once the transforms that moved text have stood still for <see cref="F:BlazorNative.Vulkan.UiRenderer.SettleDelayMilliseconds"/>, builds the page's
+            instances anew with that text placed through its matrix, as a browser rasterises text again under a transform
+            that stopped animating; true when it did, and a frame should show it.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.MoveAs(BlazorNative.Vulkan.UiRenderer)">
+            <summary>Moves the transforms <paramref name="other"/> moves, for a list of the same transforms: a test's fresh renderer drawing what one kept across changes draws.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.UiRenderer.InstanceCounts">
             <summary>Where the window frame's instances end and the page's begin, in each instance list.</summary>
@@ -420,15 +611,19 @@
         <member name="M:BlazorNative.Vulkan.UiRenderer.Build(BlazorNative.Paint.DisplayList)">
             <summary>Appends <paramref name="list"/>'s instances and batches, in its own coordinates.</summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.ScaledText(BlazorNative.Paint.DisplayTransform,BlazorNative.Paint.GlyphRun,BlazorNative.Paint.DisplayList,BlazorNative.Vulkan.UiRenderer.ClipInForce,System.Single)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.PlacedText(System.Int32,System.ValueTuple{BlazorNative.Paint.DisplayTransform,System.Int32},BlazorNative.Paint.DisplayList,BlazorNative.Paint.GlyphRun,BlazorNative.Paint.PixelRect,BlazorNative.Vulkan.UiRenderer.ClipInForce,System.Single)">
             <summary>
-            Text under a transform that only scales uniformly and translates (a hovered card's scale(1.1)): its glyphs are
-            rasterised at the scaled size and placed where the transform takes them, untransformed, as a browser rasterises
-            text at its final scale. False for any other transform, whose glyphs are sampled through it instead.
+            Text under a transform, drawn as a browser draws it at rest: each glyph rasterised under the matrix's linear part
+            (under a uniform scale, upright at the scaled size) and placed untransformed where the matrix takes its pen, rounded
+            as Skia rounds it: to quarters of a pixel along the baseline's axis, or along both when the baseline is oblique.
+            False, and the run sampled through the matrix instead, while the transform moves by transform-only changes (until
+            <see cref="M:BlazorNative.Vulkan.UiRenderer.Settle"/>), past the build's budget, or under a matrix that collapses the text.
             </summary>
+            <param name="transform">The instances' entry of the transform innermost around the run.</param>
+            <param name="bounds">The run's rectangle in the transform's coordinates.</param>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.ScalesUniformly(BlazorNative.Paint.Affine)">
-            <summary>Only scales uniformly and translates: what <see cref="M:BlazorNative.Vulkan.UiRenderer.ScaledText(BlazorNative.Paint.DisplayTransform,BlazorNative.Paint.GlyphRun,BlazorNative.Paint.DisplayList,BlazorNative.Vulkan.UiRenderer.ClipInForce,System.Single)"/> rasterises text at its scale under.</summary>
+            <summary>Only scales uniformly and translates: text under it is rasterised upright at the scaled size (<see cref="M:BlazorNative.Vulkan.UiRenderer.PlacedText(System.Int32,System.ValueTuple{BlazorNative.Paint.DisplayTransform,System.Int32},BlazorNative.Paint.DisplayList,BlazorNative.Paint.GlyphRun,BlazorNative.Paint.PixelRect,BlazorNative.Vulkan.UiRenderer.ClipInForce,System.Single)"/>).</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.AddRoundedClip(BlazorNative.Paint.PixelRect,BlazorNative.Paint.CornerRadii,System.Int32,System.Int32)">
             <summary>Adds a rounded clip in <paramref name="transform"/>'s coordinates inside <paramref name="parent"/>; its index.</summary>
@@ -450,10 +645,10 @@
             pixel whose centre is in the hole is half a pixel or more inside its edges, so the shader covers it with nothing.
             </remarks>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.Extend(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,System.Int32)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Extend(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,System.Int32,System.Int32)">
             <summary>
             Adds instance <paramref name="index"/> of <paramref name="kind"/> to the last batch, or starts one where the kind,
-            the texture or whether it is under a rounded clip changes.
+            the texture or the tests it needs change.
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.UploadImages">
@@ -517,6 +712,12 @@
         <member name="F:BlazorNative.Vulkan.UiSurfaceKind.Android">
             <summary>VK_KHR_android_surface: an <c>ANativeWindow</c>.</summary>
         </member>
+        <member name="F:BlazorNative.Vulkan.UiSurfaceKind.Offscreen">
+            <summary>No surface: frames are drawn into an image off the screen and never shown (the headless platform).</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.UiFrameSink">
+            <summary>A frame read back: words of <see cref="P:BlazorNative.Vulkan.UiDevice.Format"/>'s bytes, <paramref name="width"/> per row.</summary>
+        </member>
         <member name="T:BlazorNative.Vulkan.UiSurface">
             <summary>
             The surface a screen presents to (Cross-Platform-Plan.md §4): a kind and the platform's native handles, which the
@@ -533,17 +734,26 @@
         <member name="P:BlazorNative.Vulkan.UiSurface.Screen">
             <summary>The GPU's first display, as os.net has it.</summary>
         </member>
+        <member name="M:BlazorNative.Vulkan.UiSurface.Offscreen(BlazorNative.Vulkan.UiFrameSink)">
+            <summary>No surface: a screen of the window's size off the screen; <paramref name="lastFrame"/>, if any, gets its last frame as the screen is disposed.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiSurface.LastFrame">
+            <summary>What an <see cref="F:BlazorNative.Vulkan.UiSurfaceKind.Offscreen"/> screen gives its last frame to as it is disposed; null for none.</summary>
+        </member>
         <member name="P:BlazorNative.Vulkan.UiSurface.SizedBySurface">
             <summary>Whether the swapchain's extent follows the surface (a display's mode) rather than the window's size.</summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiSurface.Create(BlazorNative.Vulkan.Glue.Gpu,System.String@)">
-            <summary>The Vulkan surface; null, with the reason, when there is none to present to.</summary>
+        <member name="M:BlazorNative.Vulkan.UiSurface.Create(BlazorNative.Vulkan.Glue.Gpu,System.String@,BlazorNative.Vulkan.UiDisplay@)">
+            <summary>
+            The Vulkan surface; null, with the reason, when there is none to present to. <paramref name="display"/>: the
+            display a <see cref="F:BlazorNative.Vulkan.UiSurfaceKind.Display"/> surface shows on, else null.
+            </summary>
         </member>
         <member name="T:BlazorNative.Vulkan.UiDevice">
             <summary>The renderer's Vulkan device: an instance and a graphics queue (with the screen's extensions when it presents).</summary>
         </member>
         <member name="P:BlazorNative.Vulkan.UiDevice.Format">
-            <summary>What the renderer draws into: the samples' and the screen's format, blended in its own (sRGB) space.</summary>
+            <summary>What the renderer draws into: the off-screen targets' and the screen's format, blended in its own (sRGB) space.</summary>
             <remarks>Android's swapchains need not offer B8G8R8A8; its compatibility definition requires R8G8B8A8.</remarks>
         </member>
         <member name="P:BlazorNative.Vulkan.UiDevice.Surface">
@@ -551,6 +761,9 @@
         </member>
         <member name="P:BlazorNative.Vulkan.UiDevice.Vulkan13">
             <summary>Draws with Vulkan 1.3's dynamic rendering and synchronization2; else with 1.1's render pass and barriers.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDevice.PresentWait">
+            <summary>Its screens can wait until a present is shown (VK_KHR_present_id and VK_KHR_present_wait, where offered: Tech-Debt S64).</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiDevice.Create(System.String,System.Boolean,System.String)">
             <summary>A device for <paramref name="application"/>; with <paramref name="screen"/>, one that can present to the display.</summary>
@@ -567,26 +780,18 @@
         <member name="M:BlazorNative.Vulkan.VulkanException.#ctor(System.String,Vortice.Vulkan.VkResult)">
             <summary>A failed Vulkan call; <see cref="P:BlazorNative.Vulkan.VulkanException.DeviceLost"/> when the GPU went away and everything must be made anew.</summary>
         </member>
-        <member name="T:BlazorNative.Vulkan.RendererScene">
-            <summary>The renderer as the samples' presenters draw a scene.</summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.RendererScene.#ctor(BlazorNative.Vulkan.UiRenderer)">
-            <summary>The renderer as the samples' presenters draw a scene.</summary>
-        </member>
         <member name="T:BlazorNative.Vulkan.UiOffscreen">
             <summary>Frames rendered into an image off the screen and read back: references, tests, the harness.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiOffscreen.Render(BlazorNative.Vulkan.UiRenderer)">
-            <summary>Renders the renderer's display list and waits; the frame as B8G8R8A8 words, <see cref="P:BlazorNative.Vulkan.UiOffscreen.Width"/> per row.</summary>
+            <summary>Renders the renderer's display list and waits; the frame as words of <see cref="P:BlazorNative.Vulkan.UiDevice.Format"/>'s bytes, <see cref="P:BlazorNative.Vulkan.UiOffscreen.Width"/> per row.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.UiScreen">
             <summary>
-            The screen: a surface (VK_KHR_display's display, or a window's) through a swapchain (UI-Engine-Plan.md §4.9). A frame
-            is presented only when asked, so an unchanged page costs no submission; a new screen size shows as <see cref="P:BlazorNative.Vulkan.UiScreen.Resized"/>.
+            The screen: a surface (VK_KHR_display's display, or a window's) through a swapchain (UI-Engine-Plan.md §4.9), or with
+            <see cref="F:BlazorNative.Vulkan.UiSurfaceKind.Offscreen"/> an image that is drawn and never shown. A frame is presented only when asked, so
+            an unchanged page costs no submission; a new screen size shows as <see cref="P:BlazorNative.Vulkan.UiScreen.Resized"/>.
             </summary>
-        </member>
-        <member name="M:BlazorNative.Vulkan.UiScreen.TryCreate(BlazorNative.Vulkan.UiDevice,BlazorNative.Vulkan.UiRenderer,System.Boolean,System.String@)">
-            <summary>The display for <paramref name="renderer"/>, or null with the reason (no display, or another app has it).</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiScreen.TryCreate(BlazorNative.Vulkan.UiDevice,BlazorNative.Vulkan.UiRenderer,BlazorNative.Vulkan.UiSurface,System.Boolean,System.Int32,System.Int32,System.String@,System.Boolean)">
             <summary>
@@ -594,6 +799,9 @@
             surface starts at <paramref name="width"/> by <paramref name="height"/> (<see cref="M:BlazorNative.Vulkan.UiScreen.Resize(System.Int32,System.Int32)"/> follows it).
             <paramref name="translucent"/>: the compositor blends the frames' alpha, where it can (<see cref="P:BlazorNative.Vulkan.UiScreen.Translucent"/>).
             </summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiScreen.Display">
+            <summary>The display a VK_KHR_display screen shows on, with the mode chosen (HiDPI-Plan.md H4); null for a window's.</summary>
         </member>
         <member name="P:BlazorNative.Vulkan.UiScreen.Translucent">
             <summary>The compositor blends the frames' (premultiplied) alpha with what is behind the window.</summary>
@@ -605,10 +813,10 @@
             <summary>Whether the last present reached the surface: not when the swapchain had to be made anew instead.</summary>
         </member>
         <member name="P:BlazorNative.Vulkan.UiScreen.FrameRead">
-            <summary>Whether the last present read its frame back.</summary>
+            <summary>Whether the last present read its frame back: not where the swapchain's images cannot be copied from.</summary>
         </member>
         <member name="P:BlazorNative.Vulkan.UiScreen.Frame">
-            <summary>The frame the last present read back, as B8G8R8A8 words, <see cref="P:BlazorNative.Vulkan.UiScreen.Width"/> per row.</summary>
+            <summary>The frame the last present read back, as words of <see cref="P:BlazorNative.Vulkan.UiDevice.Format"/>'s bytes, <see cref="P:BlazorNative.Vulkan.UiScreen.Width"/> per row.</summary>
         </member>
         <member name="P:BlazorNative.Vulkan.UiScreen.Resized">
             <summary>The screen wants another size: the swapchain was made anew, and the page should be laid out again at it.</summary>
@@ -622,6 +830,22 @@
             submitting, presenting; the wait for an image is <see cref="P:BlazorNative.Vulkan.UiScreen.LastAcquireMilliseconds"/>). With
             <paramref name="readBack"/>, also copies the swapchain image into <see cref="P:BlazorNative.Vulkan.UiScreen.Frame"/> and waits for it.
             </summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiScreen.PresentWait">
+            <summary>The device can wait until a present is shown (VK_KHR_present_id and VK_KHR_present_wait, Tech-Debt S64).</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiScreen.WaitForShown(System.Int32)">
+            <summary>
+            Waits until the last present is shown, at most <paramref name="timeoutMilliseconds"/>, so the next frame is drawn
+            as late as it can be and shown at the next refresh (<see cref="P:BlazorNative.Vulkan.UiScreen.PresentWait"/>; without it, returns at once). Waits
+            once per present: a frame after one already waited for does not wait. The milliseconds waited.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiScreen.MeasureShown">
+            <summary>Starts measuring the time from each present to its showing, on a thread of its own; false where the device cannot (<see cref="P:BlazorNative.Vulkan.UiScreen.PresentWait"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiScreen.TakeShown(System.Collections.Generic.List{System.Double})">
+            <summary>Moves the times from present to shown measured since the last call into <paramref name="into"/>, in milliseconds: one per refresh that showed a frame.</summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiScreen.CheckResized">
             <summary>

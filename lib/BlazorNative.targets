@@ -2,25 +2,22 @@
   <!-- Import into an app's project to build it on Blazor Native: references every assembly beside this file, the ASP.NET Core
        shared framework for Razor components, and copies the fonts beside the app, where UiHost looks for them. -->
   <PropertyGroup>
-    <!-- No web root: the engine is not a browser, so the Razor SDK's static web asset manifests have no reader. -->
-    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <!-- Static web assets stay on: BlazorNativeHostBuilder reads an app's wwwroot through their manifests (Hosting-Model-Plan.md HM3). -->
     <!-- The XML docs serve the editor from lib/; an app's users have no use for them. -->
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
+  <!-- BlazorNativeWebMirror=false leaves the web mirror out, as for an app on the packages. Its viewer script is embedded
+       in its assembly, which serves it to viewers: a lib/ reference brings no static web assets. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <Reference Include="$(MSBuildThisFileDirectory)*.dll" Private="true" />
+    <Reference Include="$(MSBuildThisFileDirectory)*.dll" Exclude="$(MSBuildThisFileDirectory)BlazorNative.WebMirror.dll" Private="true" />
+    <Reference Include="$(MSBuildThisFileDirectory)BlazorNative.WebMirror.dll" Private="true" Condition="'$(BlazorNativeWebMirror)' != 'false'" />
   </ItemGroup>
   <!-- The fonts the project names in BlazorNativeFonts (file names without .ttf), else all of them; with their licence. -->
-  <ItemGroup>
-    <_BlazorNativeFont Include="$(BlazorNativeFonts)" />
-    <_BlazorNativeFontFile Include="@(_BlazorNativeFont->'$(MSBuildThisFileDirectory)fonts/%(Identity).ttf')" />
-    <_BlazorNativeFontFile Include="$(MSBuildThisFileDirectory)fonts/*.ttf" Condition="'$(BlazorNativeFonts)' == ''" />
-    <None Include="@(_BlazorNativeFontFile);$(MSBuildThisFileDirectory)fonts/LICENSE" Link="fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
-  </ItemGroup>
-  <Target Name="BlazorNativeCheckFonts" BeforeTargets="BeforeBuild" Condition="'$(BlazorNativeFonts)' != ''">
-    <Error Condition="!Exists('%(_BlazorNativeFontFile.Identity)')" Text="BlazorNativeFonts names a font there is none of: %(_BlazorNativeFontFile.Identity)" />
-  </Target>
+  <PropertyGroup>
+    <BlazorNativeFontsDirectory>$(MSBuildThisFileDirectory)fonts/</BlazorNativeFontsDirectory>
+  </PropertyGroup>
+  <Import Project="BlazorNative.Fonts.targets" />
   <!-- NativeAOT (PublishAot): trim warnings show one by one, but for Microsoft's Components assembly, which reads component
        types back through GetType(); safe since every component is made through an annotated generic (OpenComponent<T>,
        RazorHost.Run<T>), so its warnings fold into one summary (IL2104), which is silenced. The app's assembly is kept whole:

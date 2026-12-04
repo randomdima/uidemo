@@ -4,6 +4,508 @@
         <name>BlazorNative.Components</name>
     </assembly>
     <members>
+        <member name="T:BlazorNative.Components.BlazorNativeHost">
+            <summary>
+            A native Blazor app built by <see cref="T:BlazorNative.Components.BlazorNativeHostBuilder"/>: its page with the root components mounted, Blazor's
+            hosting services, and <see cref="T:BlazorNative.App.UiHost"/>'s loop (Hosting-Model-Plan.md HM2). What blazor.web.js does in a browser
+            beyond the renderer, and what the browser does around it, the host does natively: a click on a link within the app
+            navigates in place, Alt+Left and Alt+Right and a mouse's back and forward buttons step through the history, the page's
+            title becomes the window's, an unhandled error shows <c>#blazor-error-ui</c>, and a forced load or the error UI's
+            Reload loads the app again: its root components removed and rendered anew in a new scope.
+            </summary>
+            <remarks>
+            <para>
+            The window's title is the text of the head's last <c>title</c>, where HTML takes the first: in a browser
+            <c>HeadOutlet</c> removes the host page's own title through Blazor's script, which does not run here, and puts the
+            page's after it.
+            </para>
+            <para>Used on the UI thread only; <see cref="M:BlazorNative.Components.BlazorNativeHost.Run(System.Int32)"/> runs on the thread that calls it until the window closes.</para>
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeHost.Origin">
+            <summary>
+            The one origin of every native app on a machine (Hosting-Model-Plan.md §4): an app's base is its root, and apps shown
+            in another's page live under <c>/apps/{name}/</c> (Mirror-Plan.md). https, because <c>HttpClient</c> takes no other
+            scheme for a base address; under <c>.invalid</c> (RFC 6761), so a request that escapes the app's own handler fails
+            at name resolution instead of reaching a host.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeHost.BackButton">
+            <summary>The DOM's buttons a browser steps back and forward by.</summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeHost.ForwardButton">
+            <summary>The DOM's buttons a browser steps back and forward by.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHost.StaticWebAssets">
+            <summary>What URLs on the app's base resolve to: the page's resources, <c>@Assets[...]</c>, the app's <c>HttpClient</c>s.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHost.Services">
+            <summary>The app's services, from its scope.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHost.Renderer">
+            <summary>The renderer of the root components, once started.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHost.Page">
+            <summary>The page, once started.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Run(System.Int32)">
+            <summary>
+            Runs the app in a window until it is closed, or for <paramref name="seconds"/> when above 0; returns the exit code
+            (<see cref="M:BlazorNative.App.UiHost.Run(System.String,BlazorNative.App.UiPage,System.Int32,System.String,System.Boolean)"/>'s: 3 without a display or Vulkan).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.RunAsView(System.Int32)">
+            <summary>
+            The app as the view its builder was given (Mirror-Plan.md N6): its static web assets registered with the host, then
+            headless over the view's channel until either side closes it, or for <paramref name="seconds"/> when above 0.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.RunAsync">
+            <summary><see cref="M:BlazorNative.Components.BlazorNativeHost.Run(System.Int32)"/> until the window is closed, its exit code the process's: <c>await builder.Build().RunAsync()</c>, as WebAssembly's.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Start(BlazorNative.Text.TextPort,BlazorNative.Text.GlyphCache)">
+            <summary>
+            Builds the page and mounts the root components into it, without a window (<see cref="M:BlazorNative.Components.BlazorNativeHost.Run(System.Int32)"/> shows it). A component
+            rendering the whole document renders first, and the page takes its stylesheets from what that render put in the head;
+            else the host page is read, and the components are mounted into it by selector.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeHost.WebMirrorVariable">
+            <summary>
+            The variable that turns the web mirror on for an app whose startup does not register it (Web-Mirror-Plan.md WM1):
+            <c>on</c>, a port, or <c>address:port</c> to serve on. Its assembly must be beside the app (BlazorNative.Sdk references it).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.AttachCompanions(BlazorNative.App.UiPage)">
+            <summary>
+            The app's <see cref="T:BlazorNative.App.IUiPageCompanion"/> services attached to the page, and the web mirror when
+            <see cref="F:BlazorNative.Components.BlazorNativeHost.WebMirrorVariable"/> asks for it and the app registered none.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.MarkEvents">
+            <summary>The document's event attributes written from now on, the root's click among them (<see cref="M:BlazorNative.Components.BlazorNativeHost.Listen(BlazorNative.Dom.Element,System.Boolean)"/>), for a companion that mirrors it.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.NavigateFromViewer(System.String)">
+            <summary>
+            A viewer's history step or address (Web-Mirror-Plan.md WM3): Back or Forward when the entry that way has that URL,
+            else a navigation there; one outside the app's base is dropped. Run at once, so the viewer's next batch says where
+            the app is.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.WebMirrorType">
+            <summary>The web mirror's type when its assembly is beside the app; a constant name, so trimming keeps it where it is referenced.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.StartMirrored(BlazorNative.Mirror.MirrorChannel)">
+            <summary>
+            Starts the app headless, as a view another app's page shows (Mirror-Plan.md N5): the root components render into a
+            private document that is never styled or laid out, and <see cref="P:BlazorNative.Components.BlazorNativeHost.Mirror"/> sends its changes over
+            <paramref name="channel"/> and dispatches the host's events on its elements. <see cref="M:BlazorNative.Components.BlazorNativeHost.PumpMirrored"/> runs it, on
+            the thread that called this.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHost.Mirror">
+            <summary>The mirror of a headless app (<see cref="M:BlazorNative.Components.BlazorNativeHost.StartMirrored(BlazorNative.Mirror.MirrorChannel)"/>); null for one in a window.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.PumpMirrored">
+            <summary>
+            One step of a mirrored app: the host's messages (events dispatched on the app's elements), the components' queued
+            work, a load of the app asked for, the frame callbacks when the host showed a frame, then one batch of what changed,
+            with where its navigation is. Whether anything was received or sent.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.RunMirrored(BlazorNative.Mirror.MirrorChannel,System.Threading.CancellationToken)">
+            <summary>
+            Runs a mirrored app on the calling thread until its view is closed, by the host or the app
+            (<see cref="M:BlazorNative.Components.UiWindow.Close"/>), or <paramref name="stop"/> is cancelled: <see cref="M:BlazorNative.Components.BlazorNativeHost.PumpMirrored"/> whenever the host
+            sends something or work is queued for the components from another thread, which signal the channel's wait; an idle
+            guest does not wake. Then the mirror closes and the app is disposed.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.NewDocument(System.String@,System.Collections.Generic.List{System.Threading.Tasks.Task},BlazorNative.Mirror.MirrorChannel)">
+            <summary>
+            The document the root components render into, with its renderer (and its mirror over <paramref name="channel"/>,
+            subscribed before any render): empty for a component that renders the whole document, which renders here; else the
+            host page.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.ParseHostPage(System.String,BlazorNative.AtomTable)">
+            <summary>The host page parsed with <paramref name="atoms"/>, its diagnostics printed: read through the static web assets once, then kept for a load again.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Wire">
+            <summary>The renderer's ties to the page or the view: its queued work wakes the loop; in a window, its interaction and window.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Mount(System.Collections.Generic.List{System.Threading.Tasks.Task})">
+            <summary>Mounts the root components by selector, then reports any first render that failed.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.HostPage(System.String)">
+            <summary>The host page read through the static web assets: the build's copy, its placeholders filled (Hosting-Model-Plan.md §9, HM1).</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Mount(BlazorNative.Components.UiRootComponent)">
+            <summary>Renders <paramref name="root"/> into the first element its selector matches; null, reported, when none does.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Pump">
+            <summary>
+            Before each frame (the page's <see cref="P:BlazorNative.App.UiPage.BeforeFrame"/>): the components' queued work, a load of the app asked
+            for (<see cref="T:BlazorNative.Components.UiNavigationManager"/>), the window's title from the page's, the listeners on the document's root
+            element, a focus by selector that waited for the first frame, then the window's frame callbacks.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Listen(BlazorNative.Dom.Element,System.Boolean)">
+            <summary>
+            The listeners blazor.web.js and the browser have on the document, on its root element: a link's click, and the
+            history's keys and buttons. A mirrored root says so in its attributes, so the host sends those events back
+            (Mirror-Plan.md N5); a window's mirrored to browsers, only the click.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.FollowTitle(BlazorNative.Dom.Element)">
+            <summary>The window's title from the head's last <c>title</c> (the class's remarks say why the last), when its text changed.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.StripAndCollapse(System.String)">
+            <summary>HTML's <c>document.title</c>: ASCII whitespace stripped at the ends and collapsed to a space within.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.OnClick(BlazorNative.Dom.UiEventArgs)">
+            <summary>
+            A click that reached the document's root, as blazor.web.js's listener on the document: on the error UI's dismiss it
+            hides the error UI, on its Reload it loads the app again; on a link within the app's base it navigates in place
+            (<see cref="T:BlazorNative.Components.UiNavigationManager"/>: one to a fragment of the page adds an entry and targets its element), its URL
+            resolved against the base as the browser resolves it against the document's; a link elsewhere, or for another
+            window, does nothing and is reported once. A component that prevented the click's default keeps it.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.OnKeyDown(BlazorNative.Dom.UiEventArgs)">
+            <summary>The browser's back and forward keys (Alt+Left, Alt+Right), where the page did not prevent them and the history goes that way.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.OnPointerUp(BlazorNative.Dom.UiEventArgs)">
+            <summary>A mouse's back and forward buttons on their release, as Chromium steps there, where the page did not prevent it.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.OnUnhandledException(System.Exception)">
+            <summary>
+            blazor.web.js's error UI: <c>#blazor-error-ui</c> shown (its inline <c>display</c> set to <c>block</c>) when an error
+            is not handled. The components keep running, as WebAssembly's do.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.ErrorUiClick(BlazorNative.Dom.UiEventArgs)">
+            <summary>Once an error was shown, a click on its <c>.dismiss</c> hides it; one on its <c>.reload</c> loads the app again, as <c>location.reload()</c>.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Load(System.String,System.String)">
+            <summary>The navigation's ask to load the app again (<see cref="P:BlazorNative.Components.UiNavigationManager.Loading"/>): done before the next frame or pump, out of any event's dispatch.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.LoadIfAsked">
+            <summary>
+            The app loaded again, as a browser loads the page again: its root components removed with their renderer and their
+            scope's services, the document emptied and built again (the host page parsed again, or the whole document rendered
+            anew) in the same page or view, and the root components rendered in a new scope at the location asked for. An app
+            that failed starts again; singletons stay, as they are the process's natively.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.Copy(BlazorNative.Dom.ParentNode,BlazorNative.Dom.ParentNode,BlazorNative.Dom.Document)">
+            <summary><paramref name="from"/>'s children copied into <paramref name="to"/>, made by <paramref name="document"/>, whose atoms they were parsed with.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHost.SetDisplay(BlazorNative.Dom.Element,System.String)">
+            <summary>Sets the element's inline <c>display</c>, as the CSSOM's <c>style.display = …</c>: its other declarations kept.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorNativeHostBuilder">
+            <summary>
+            A Blazor app's native startup (Hosting-Model-Plan.md §4, HM2), shaped as WebAssembly's <c>WebAssemblyHostBuilder</c>: the
+            app's services, configuration, logging and root components, then <see cref="M:BlazorNative.Components.BlazorNativeHostBuilder.Build"/> and run. An app's <c>Program.cs</c>
+            changes in a short <c>#if BLAZOR_NATIVE</c> block: the builder's type, and for an app whose <c>App</c> renders the whole
+            document, <see cref="M:BlazorNative.Components.UiRootComponents.AddDocument``1(System.Nullable{Microsoft.AspNetCore.Components.ParameterView})"/> in place of the web host's pipeline.
+            </summary>
+            <remarks>
+            Hosting behaves as Blazor WebAssembly, or Server with one user: every component interactive, in process, whatever its
+            render mode; scoped services live as long as the app; no <c>HttpContext</c>.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.CreateDefault(System.String[])">
+            <summary>A builder with the defaults: settings from <c>appsettings.json</c> beside the app and in its <c>wwwroot</c>, and from <paramref name="args"/>; logging to the console.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.Services">
+            <summary>What the app's components and services inject.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.RootComponents">
+            <summary>The components rendered into the page: by selector into a host page, or one rendering the whole document.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.AppName">
+            <summary>The app's name in the window and its messages: the entry assembly's (a view's: its connection's), unless set.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.View">
+            <summary>
+            The view this app starts as, in place of a window (Mirror-Plan.md N6): the runtime's choice when the builder was made
+            (<see cref="P:BlazorNative.Components.UiViewConnection.Current"/>), unless set; null for a window. The app's base is then the view's,
+            <c>/apps/{name}/</c>.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.AppDirectory">
+            <summary>Where the app's files are: a view's, else <see cref="P:BlazorNative.App.UiHost.AppDirectory"/>.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.Views">
+            <summary>The host's views of other apps, for a host app that shows them (Mirror-Plan.md N6): made on first use, and registered as a service.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.HostPage">
+            <summary>
+            The host page the root components are mounted in by selector: its URL relative to the app's base, read through its
+            static web assets: <c>index.html</c>, the build's copy with its placeholders filled, as WebAssembly's.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.HostPageMarkup">
+            <summary>The host page's markup, in place of reading <see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.HostPage"/> (which still places it).</summary>
+        </member>
+        <member name="F:BlazorNative.Components.BlazorNativeHostBuilder.StartVariable">
+            <summary>The variable that names the route an app starts at (<see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.StartPath"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.StartPath">
+            <summary>
+            Where the app starts, relative to its base (<c>counter</c>, <c>/weather?day=2</c>): what a browser's address bar
+            gives a web app. Unless set, <see cref="F:BlazorNative.Components.BlazorNativeHostBuilder.StartVariable"/>'s value for an app in a window, and a view's
+            <see cref="P:BlazorNative.Components.UiViewConnection.StartPath"/> (the rest of its frame's <c>src</c>); the base itself when empty. A path
+            that leaves the base is reported, and the app starts at the base.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostBuilder.StaticWebAssets">
+            <summary>
+            What URLs on the app's base resolve to (Hosting-Model-Plan.md HM3): its static web assets as its build laid them out
+            beside it (<see cref="M:BlazorNative.App.StaticWebAssets.Find(System.String,System.String,System.String)"/>, by <see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.AppName"/>), unless set. The page's stylesheets, images
+            and frames, <c>@Assets[...]</c> and the app's <c>HttpClient</c>s read through it.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.Build">
+            <summary>The host: the services built, with Blazor's hosting services that the app has not registered itself.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.FollowHostPageBase">
+            <summary>
+            The host page's <c>base</c> (Tech-Debt W31), as WebAssembly takes its base from <c>document.baseURI</c>: its path,
+            to its last '/', becomes the app's base under the app's root (the origin's, a view's <c>/apps/{name}/</c>, so a
+            view's <c>&lt;base href="/"&gt;</c> is its own root), and with it <see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.HostEnvironment"/>'s base address,
+            <see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.StaticWebAssets"/>' and the routes'. The host page's markup, read here; null for an app that renders the
+            whole document, whose base is its root (<c>BasePath</c> renders it from the navigation's).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.BaseHref(System.String)">
+            <summary>The <c>href</c> of the first <c>base</c> element with one in the markup's head, as HTML takes it; null for none, or markup the engine does not read.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.StartUri(System.String,System.String,System.String)">
+            <summary><paramref name="path"/> made absolute on <paramref name="baseAddress"/>; the base for none, or for one that leaves it.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.ServeAssetsToHttpClients(Microsoft.Extensions.DependencyInjection.IServiceCollection,BlazorNative.App.StaticWebAssets)">
+            <summary>
+            Every <see cref="T:System.Net.Http.HttpClient"/> the app registered, however (a factory, an instance, the type), served through
+            <see cref="T:BlazorNative.Components.StaticWebAssetsHandler"/>: requests on the app's base read its files, others go out through the client the
+            registration makes, so the WebAssembly template's line works unchanged.
+            </summary>
+            <remarks>Clients from <c>IHttpClientFactory</c> (<c>AddHttpClient</c>) are not served so (Tech-Debt W33).</remarks>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.AddResourcePreloading(Microsoft.Extensions.DependencyInjection.IServiceCollection)">
+            <summary>
+            The service <c>ResourcePreloader</c> (in the web template's <c>App.razor</c>) injects, internal to ASP.NET Core and
+            registered by its server's <c>AddRazorComponents</c>. Natively nothing asks it to preload, so the component renders
+            nothing; static web assets are Hosting-Model-Plan HM3's.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostBuilder.EnvironmentName">
+            <summary>The environment's name, as ASP.NET Core reads it: <c>DOTNET_ENVIRONMENT</c>, else <c>ASPNETCORE_ENVIRONMENT</c>, else Production.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorNativeHostBuilder.ConsoleLoggerProvider">
+            <summary>Log messages to the console, one line each, as the host's own (<c>category: level: message</c>).</summary>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorNativeHostEnvironment">
+            <summary>Where a native app runs: its environment's name and its base address on the fixed origin.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeHostEnvironment.#ctor(System.String,System.String)">
+            <summary>Where a native app runs: its environment's name and its base address on the fixed origin.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostEnvironment.Environment">
+            <summary>Development, Staging, Production or another: <c>DOTNET_ENVIRONMENT</c>, else <c>ASPNETCORE_ENVIRONMENT</c>, else Production.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeHostEnvironment.BaseAddress">
+            <summary>
+            The app's base URI, ending in '/', as WebAssembly's <c>BaseAddress</c>: what an <c>HttpClient</c> for the app's own
+            files is based on. The app's root until <see cref="M:BlazorNative.Components.BlazorNativeHostBuilder.Build"/> reads the host page's <c>base</c>.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiRootComponents">
+            <summary>
+            The components a native app starts with, as WebAssembly's <c>RootComponents</c>: each mounted by a CSS selector into the
+            host page (<c>#app</c>; <c>head::after</c> appends to the element's content, else it replaces it), or one rendering the
+            whole document (<see cref="M:BlazorNative.Components.UiRootComponents.AddDocument``1(System.Nullable{Microsoft.AspNetCore.Components.ParameterView})"/>), whose rendered document the selectors are then applied to.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiRootComponents.AddDocument``1(System.Nullable{Microsoft.AspNetCore.Components.ParameterView})">
+            <summary>
+            <typeparamref name="TComponent"/> renders the whole document (<c>html</c>, <c>head</c> and <c>body</c>), as the web
+            template's <c>App.razor</c>: no host page is read. Its stylesheets are those its first render puts in the head.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiRootComponents.Document">
+            <summary>The component that renders the whole document, if any.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiRootComponent">
+            <summary>A root component: its type, where it is mounted (null: the document), and its parameters.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiRootComponent.#ctor(System.Type,System.String,Microsoft.AspNetCore.Components.ParameterView)">
+            <summary>A root component: its type, where it is mounted (null: the document), and its parameters.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorNativeViews">
+            <summary>
+            A host app's views of other apps (Mirror-Plan.md N6): apps registered by name, each started as a view (its startup
+            unchanged, <see cref="T:BlazorNative.Components.UiViewConnection"/>) on a thread of its own when a frame of the host's page first shows
+            <c>/apps/{name}/</c>, or when <see cref="M:BlazorNative.Components.BlazorNativeViews.Open(System.String,System.String)"/>ed; shown through the page's <see cref="T:BlazorNative.Mirror.MirrorViews"/>, whose batches wake
+            the host; closed from either side.
+            </summary>
+            <remarks>
+            <para>
+            The host app's native startup registers its apps (<see cref="P:BlazorNative.Components.BlazorNativeHostBuilder.Views"/>) and reaches the views
+            through its own services, never its components, which show a view with an <c>iframe</c> alone (Hosting-Model-Plan.md §2).
+            URLs under <c>/apps/{name}/</c> on the host's page, a view's own sheets, images and fonts among them, are read through
+            the guest's static web assets (Embedding-Requirements.md ER18); the rest through the host's.
+            </para>
+            <para>
+            The guests run in the host's process: an app added by path in a collectible load context of its own, with its own copy
+            of the engine, unloaded after its view closes (<see cref="M:BlazorNative.Components.BlazorStaticCaches.Forget(System.Runtime.Loader.AssemblyLoadContext)"/>); one added by assembly or by
+            its startup in the host's context, sharing the engine's statics. Another process is not reached (Tech-Debt W36).
+            </para>
+            <para>Used on the host's UI thread; apps are added before it starts.</para>
+            </remarks>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorNativeViews.Registered">
+            <summary>An app: its startup in the host's context, or its main assembly's path for a context of its own.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Registered.#ctor(System.Func{System.String[],System.Int32},System.String,System.String,System.String)">
+            <summary>An app: its startup in the host's context, or its main assembly's path for a context of its own.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeViews.Views">
+            <summary>The views open, in the order they were opened.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeViews.Apps">
+            <summary>The names of the apps that can be opened.</summary>
+        </member>
+        <member name="E:BlazorNative.Components.BlazorNativeViews.Changed">
+            <summary>Raised on the host's UI thread when a view opened, its title, icon or URL changed, or it closed or ended.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Add(System.String,System.Func{System.String[],System.Int32},System.String,System.String)">
+            <summary>
+            Adds the app named <paramref name="name"/> by its startup, in the host's own context: <paramref name="main"/> runs, as
+            the view, on a thread of its own each time the view opens, and its return ends it. <paramref name="appName"/> and
+            <paramref name="appDirectory"/> say where its static web assets are (<see cref="T:BlazorNative.Components.UiViewConnection"/>), which it
+            registers as it starts. It shares the engine's statics with the host.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Add(System.String,System.Reflection.Assembly)">
+            <summary>Adds the app whose entry point is <paramref name="app"/>'s, in the host's own context (<see cref="M:BlazorNative.Components.BlazorNativeViews.Add(System.String,System.Func{System.String[],System.Int32},System.String,System.String)"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Add(System.String,System.String)">
+            <summary>
+            Adds the app built at <paramref name="appPath"/> (its main assembly): each time its view opens, it is loaded into a
+            collectible load context of its own with the engine's assemblies beside it, as os.net loads each app (only the
+            framework is shared: .NET's and ASP.NET Core's), and its entry point runs as the view; the host reads its static web
+            assets from its directory. After the view closes the context is unloaded (<see cref="P:BlazorNative.Components.UiView.Unloaded"/>).
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeViews.Item(System.String)">
+            <summary>The open view named <paramref name="name"/>, if any.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Open(System.String,System.String)">
+            <summary>
+            Opens the view of the app named <paramref name="name"/>, starting it at <paramref name="startPath"/> (relative to the
+            view's base; its base when null), or gives the one open; null for an app not added. Frames whose <c>src</c> is under
+            <see cref="P:BlazorNative.Components.UiView.Source"/> show it, its guest following the rest of their <c>src</c>. Asked before the host's page
+            exists (a component rendering the whole document is made before it), it opens once the page does, and is null now.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.RunInContext(System.Runtime.Loader.AssemblyLoadContext,BlazorNative.Components.BlazorNativeViews.Registered,System.String,System.String,System.ValueTuple{System.Collections.Concurrent.ConcurrentQueue{System.Byte[]},System.Collections.Concurrent.ConcurrentQueue{System.Byte[]},System.Threading.ManualResetEventSlim,System.Threading.ManualResetEventSlim})">
+            <summary>
+            The app's entry point in its own context, as the view: the guest's end of the channel and the connection made there
+            from the BCL's parts alone (<see cref="P:BlazorNative.Mirror.MirrorChannel.PeerParts"/>), as its engine's types are not the host's.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Close(BlazorNative.Components.UiView)">
+            <summary>Closes the view from the host's side: the guest is told and ends; its context, if it has one, unloads after.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Resources(BlazorNative.Images.IResourcePort)">
+            <summary>The views' resource port over the host page's: URLs under <c>/apps/{name}/</c> to that guest's static web assets.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Attach(BlazorNative.App.UiPage,BlazorNative.Layout.ITextPort)">
+            <summary>Shows the views in <paramref name="page"/>'s frames, laid out with <paramref name="text"/>: applied before each update, told after it, the host woken by their batches.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeViews.Mirror">
+            <summary>The page's views by source, once attached.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.BlazorNativeViews.WantsFrame">
+            <summary>Some view has something to apply or tell its guest: the host should draw a frame.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.OpenAt(System.String)">
+            <summary>A frame's path no view holds: the app it names under <c>/apps/{name}/</c>, opened at the rest of the path.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.Dispose">
+            <summary>Closes every view (the host is ending); their guests end on their threads.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorNativeViews.GuestContext">
+            <summary>A guest's context: the framework is the host's; the app's assemblies, the engine's among them, come from its directory.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.GuestContext.#ctor(System.String,System.String)">
+            <summary>A guest's context: the framework is the host's; the app's assemblies, the engine's among them, come from its directory.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.GuestContext.SharedNames">
+            <summary>The framework's assemblies (.NET's, ASP.NET Core's): the platform's trusted assemblies not beside the host.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorNativeViews.AppsResources">
+            <summary>The host page's port, with each guest's static web assets under its view's base.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorNativeViews.AppsResources.#ctor(BlazorNative.Images.IResourcePort,System.Collections.Concurrent.ConcurrentDictionary{System.String,BlazorNative.Images.IResourcePort})">
+            <summary>The host page's port, with each guest's static web assets under its view's base.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiView">
+            <summary>
+            A view a host app shows (<see cref="T:BlazorNative.Components.BlazorNativeViews"/>): another app's page under <see cref="P:BlazorNative.Components.UiView.Source"/>, its window's
+            concepts as the host sees them.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.Name">
+            <summary>The app's name among the host's views: the view is <c>/apps/{name}/</c>.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.Source">
+            <summary>The path frames name the view by, <c>/apps/{name}/</c>.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.Applier">
+            <summary>The applier that shows the guest's document in the host's frames.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.Title">
+            <summary>The guest's title: its head's (<c>PageTitle</c>); null before its first batch, or without one.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.Icon">
+            <summary>The URL of the guest's icon (its <c>link rel="icon"</c>), which the host's page reads through the guest's assets; null for none.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.Url">
+            <summary>Where the guest's navigation is (its address, under <see cref="P:BlazorNative.Components.UiView.Source"/>), as a browser's frame's <c>contentWindow.location</c>; null before its first batch.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.Visible">
+            <summary>Whether the host showed the view in its last frame (Embedding-Requirements.md ER8).</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.State">
+            <summary>Open, closed by the host, or ended by the guest.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiView.Unloaded">
+            <summary>Done once the guest's thread has ended and, for an app loaded by path, its context was unloaded; null while open.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiView.Close">
+            <summary>Closes the view from the host's side: the guest is told, and ends.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.BlazorStaticCaches">
+            <summary>
+            Blazor's static caches by component type (Mirror-Plan.md N5, N6): activators, property writers, render modes, cascading
+            parameters and change detection keep a guest's component types for the process's life, so a guest's load context would
+            never unload. A hot reload clears them only while metadata updates are on, which they are not in an app.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.BlazorStaticCaches.Forget(System.Runtime.Loader.AssemblyLoadContext)">
+            <summary>
+            Removes what <paramref name="context"/>'s assemblies left in Blazor's static caches, so the context can unload once its
+            app has ended: every hot reload handler's <c>ClearCache</c> in the default context first (reflection's caches among them), then every entry of a static dictionary of Blazor's
+            assemblies (<c>Microsoft.AspNetCore.Components*</c>) whose key or value is the context's (a type, an assembly, an
+            object, or a tuple holding one). By name rather than by field, so a release that moves a cache is still covered;
+            <c>MirrorUnloadTests</c> checks each release. The number of entries removed.
+            </summary>
+            <remarks>Call after the app's last render, on any thread; Blazor's caches are concurrent dictionaries, and another app's entries are kept.</remarks>
+        </member>
         <member name="T:BlazorNative.Components.DomRenderer">
             <summary>
             Razor components rendered into the engine's DOM (Components-Plan.md §3.3, §4.4): a <see cref="T:Microsoft.AspNetCore.Components.RenderTree.Renderer"/> whose render
@@ -17,9 +519,9 @@
             <c>@on…:preventDefault</c> and <c>@on…:stopPropagation</c> act on the engine's event while it is dispatched.
             </para>
             <para>
-            Not here: JS interop (there is no script: the engine's calls on <c>@ref</c>s, <see cref="T:BlazorNative.Components.UiElementReferenceExtensions"/>, and
-            <see cref="T:BlazorNative.Components.UiWindow"/> stand in for it, and <see cref="T:BlazorNative.Components.UiJSRuntime"/> answers only Blazor's own <c>FocusAsync</c>),
-            <c>NavigationManager</c>, and <c>HeadOutlet</c>. A handler that awaits is
+            Not here: JS interop (there is no script: <see cref="T:BlazorNative.Components.UiJSRuntime"/> completes every call with a default and answers only
+            Blazor's two focus calls), and navigation, the head and the error UI, which the host adds (<see cref="T:BlazorNative.Components.BlazorNativeHost"/>).
+            Every render mode resolves to the component itself, rendered here. A handler that awaits is
             not waited for: the UI thread goes on, and its continuation runs when the host pumps (<see cref="M:BlazorNative.Components.DomRenderer.Pump"/>).
             </para>
             </remarks>
@@ -30,17 +532,75 @@
             when full, as markup made at run time (a <see cref="T:Microsoft.AspNetCore.Components.MarkupString"/>) need not repeat.
             </summary>
         </member>
+        <member name="F:BlazorNative.Components.DomRenderer._afterBatch">
+            <summary>Element calls made during a render batch (<see cref="M:BlazorNative.Components.DomRenderer.AfterBatch(System.Action)"/>), run once it ends.</summary>
+        </member>
+        <member name="F:BlazorNative.Components.DomRenderer._afterNextBatch">
+            <summary>Element calls made during a render batch (<see cref="M:BlazorNative.Components.DomRenderer.AfterBatch(System.Action)"/>), run once it ends.</summary>
+        </member>
         <member name="M:BlazorNative.Components.DomRenderer.#ctor(BlazorNative.Dom.Document,System.IServiceProvider)">
             <param name="document">What the components render into.</param>
-            <param name="services">What components inject; its <see cref="T:BlazorNative.Components.UiWindow"/>, if any, becomes this renderer's.</param>
+            <param name="services">
+            What components inject; its <see cref="T:BlazorNative.Components.UiWindow"/> and <see cref="T:BlazorNative.Components.UiJSRuntime"/>, if any, become this renderer's, and
+            its <see cref="T:Microsoft.Extensions.Logging.ILoggerFactory"/> the renderer's logging.
+            </param>
         </member>
         <member name="P:BlazorNative.Components.DomRenderer.Window">
             <summary>The window the components see (<c>@inject UiWindow</c>): the service container's, else one of its own.</summary>
         </member>
+        <member name="P:BlazorNative.Components.DomRenderer.JSRuntime">
+            <summary>The <see cref="T:Microsoft.JSInterop.IJSRuntime"/> the components see: the service container's, else one of its own.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.Document">
+            <summary>What the components render into.</summary>
+        </member>
         <member name="P:BlazorNative.Components.DomRenderer.Interaction">
             <summary>
             What drives the document's input and focus: the element calls (<see cref="T:BlazorNative.Components.UiElementReferenceExtensions"/>) go
-            through it. Null until the host gives it (<c>UiPage.Interaction</c>); the calls then change nothing.
+            through it. Null until the host gives it (<c>UiPage.Interaction</c>); the calls then change nothing, but for a focus by
+            selector, which waits for it.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.Mirror">
+            <summary>
+            The mirror that shows the document in another app's page (Mirror-Plan.md N5), or null in a window of its own. Set
+            before the first render: each element's event attributes are then written into the DOM too, as Razor's frames name
+            them (<c>onclick</c>, <c>__internal_preventDefault_onclick</c>, <c>__internal_stopPropagation_onclick</c>), so the
+            host knows which events to send back and which defaults to prevent at once; the element calls go to the host.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.MarksEvents">
+            <summary>
+            Whether each element's event attributes are written into the DOM, as Razor's frames name them: always for a
+            <see cref="P:BlazorNative.Components.DomRenderer.Mirror"/>, and from when the host turns it on for a window whose document browsers mirror
+            (Web-Mirror-Plan.md WM3), so they send only what the document listens to. Turned on after renders, it writes the
+            attributes of every element rendered so far.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Mark(BlazorNative.Components.DomRenderer.Logical)">
+            <summary>The event attributes of <paramref name="node"/> and what it holds, but for other components' nodes, which are marked from their own.</summary>
+        </member>
+        <member name="E:BlazorNative.Components.DomRenderer.UnhandledException">
+            <summary>
+            An exception no error boundary caught: from a component's lifecycle or render, an event handler, or work queued for
+            the components. Raised on the UI thread after it is printed (the host shows Blazor's error UI).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.ResolveComponentForRenderMode(System.Type,System.Nullable{System.Int32},Microsoft.AspNetCore.Components.IComponentActivator,Microsoft.AspNetCore.Components.IComponentRenderMode)">
+            <summary>
+            Every component resolves to itself, rendered interactively here, whatever its render mode (<c>@rendermode</c>,
+            <c>InteractiveServer</c>, <c>InteractiveWebAssembly</c>, <c>InteractiveAuto</c>): a native app is its own server and
+            client (Hosting-Model-Plan.md §2, contract 4). The base renderer refuses any mode.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.RendererInfo">
+            <summary>Interactive, as Blazor Server's, WebAssembly's and Hybrid's renderers are; named for this host.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.DomRenderer.ResourceAssets">
+            <summary>
+            What components' <c>@Assets["css/app.css"]</c> maps (<see cref="P:Microsoft.AspNetCore.Components.ComponentBase.Assets"/>): labels to fingerprinted
+            routes, from the app's endpoints manifest (Hosting-Model-Plan.md HM3); null, Blazor's empty collection, which gives
+            each label back as it is.
             </summary>
         </member>
         <member name="T:BlazorNative.Components.DomRenderer.Logical">
@@ -48,9 +608,11 @@
         </member>
         <member name="T:BlazorNative.Components.DomRenderer.EventBinding">
             <summary>What an element's event attribute asks: its current handler (0 for none) and the event's flags.</summary>
+            <param name="name">The DOM event's type, as the attribute names it ("click", "mousedown", "pointerdown").</param>
         </member>
-        <member name="M:BlazorNative.Components.DomRenderer.EventBinding.#ctor(BlazorNative.Components.DomRenderer,BlazorNative.Dom.Element,BlazorNative.Components.DomRenderer.Logical)">
+        <member name="M:BlazorNative.Components.DomRenderer.EventBinding.#ctor(BlazorNative.Components.DomRenderer,BlazorNative.Dom.Element,BlazorNative.Components.DomRenderer.Logical,System.String)">
             <summary>What an element's event attribute asks: its current handler (0 for none) and the event's flags.</summary>
+            <param name="name">The DOM event's type, as the attribute names it ("click", "mousedown", "pointerdown").</param>
         </member>
         <member name="M:BlazorNative.Components.DomRenderer.EventBinding.Raise(BlazorNative.Dom.UiEventArgs)">
             <summary>The engine's listener: one delegate on the binding, no closure.</summary>
@@ -74,7 +636,8 @@
         <member name="M:BlazorNative.Components.DomRenderer.PreventDefault">
             <summary>
             Cancels the engine's default action for the event a handler is running for, as the DOM's <c>preventDefault()</c> in the
-            handler; nothing outside one. Razor's <c>@on…:preventDefault</c> is fixed when rendered, so it cannot choose by key.
+            handler; nothing outside one. For components, Razor's <c>@on…:preventDefault</c> bound to a flag the handler sets does
+            the same and runs in a browser too (<see cref="M:BlazorNative.Components.DomRenderer.Dispatch(BlazorNative.Dom.UiEventArgs,BlazorNative.Dom.Element,BlazorNative.Components.DomRenderer.Logical,BlazorNative.Components.DomRenderer.EventBinding)"/>).
             </summary>
             <remarks>Only in a handler's synchronous part: after an await, the engine has already acted.</remarks>
         </member>
@@ -93,6 +656,28 @@
         <member name="M:BlazorNative.Components.DomRenderer.AddComponentAsync``1(BlazorNative.Dom.Element,System.Nullable{Microsoft.AspNetCore.Components.ParameterView})">
             <summary>Renders a new <typeparamref name="T"/> as the content of <paramref name="container"/>.</summary>
         </member>
+        <member name="M:BlazorNative.Components.DomRenderer.AddComponentAsync(System.Type,BlazorNative.Dom.ParentNode,System.Nullable{Microsoft.AspNetCore.Components.ParameterView})">
+            <summary>
+            Renders a new <paramref name="componentType"/> after what <paramref name="container"/> holds: an element's content, or
+            the document's when the component renders the whole document (<c>html</c>, <c>head</c>, <c>body</c>).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.ProcessPendingRender">
+            <remarks>Counts the batches in progress, for <see cref="M:BlazorNative.Components.DomRenderer.AfterBatch(System.Action)"/>, and runs what waits for them to end.</remarks>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.AfterBatch(System.Action)">
+            <summary>
+            Runs <paramref name="call"/> now, or, during a render batch (a component's <c>OnAfterRender</c>), once the batch
+            ends; whether it ran now. A call that raises events (focus) inside the batch would dispatch them, and render, inside
+            Razor's batch.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.AfterNextBatch(System.Action)">
+            <summary>
+            Runs <paramref name="call"/> once the next batch is in the document, before what that batch's components ask for
+            after it (their <c>OnAfterRender</c>): where Blazor's script resets the scroll after a navigation's batch.
+            </summary>
+        </member>
         <member name="M:BlazorNative.Components.DomRenderer.InsertRun(BlazorNative.Components.DomRenderer.Logical,Microsoft.AspNetCore.Components.RenderTree.RenderTreeEdit[],System.Int32,System.Int32,Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrame[],System.Int32)">
             <summary>
             Applies the insertions from <paramref name="e"/> that follow one another (each at the index after the last's
@@ -106,8 +691,15 @@
         <member name="M:BlazorNative.Components.DomRenderer.InsertFrame(BlazorNative.Components.DomRenderer.Logical,System.Int32,Microsoft.AspNetCore.Components.RenderTree.RenderTreeFrame[],System.Int32,System.Int32)">
             <summary>Inserts the frame at <paramref name="frameIndex"/> as logical children of <paramref name="parent"/> from <paramref name="index"/>; returns how many.</summary>
         </member>
-        <member name="M:BlazorNative.Components.DomRenderer.Markup(System.String,System.Int32)">
-            <summary>A markup frame (Razor's static HTML) as the nodes it describes; as text if it does not parse.</summary>
+        <member name="M:BlazorNative.Components.DomRenderer.InDocument(BlazorNative.Components.DomRenderer.Logical)">
+            <summary>Whether the children of <paramref name="parent"/> land in the document itself, outside its root element.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Markup(System.String,System.Int32,System.Boolean)">
+            <summary>
+            A markup frame (Razor's static HTML) as the nodes it describes; as text if it does not parse. In the document itself
+            (<paramref name="inDocument"/>), a whole document's doctype and the text around it are dropped: the doctype is the
+            parser's, and text there is in no element.
+            </summary>
         </member>
         <member name="M:BlazorNative.Components.DomRenderer.Insert(BlazorNative.Components.DomRenderer.Logical,System.Int32,BlazorNative.Components.DomRenderer.Logical)">
             <summary>Puts <paramref name="child"/> at <paramref name="index"/> among <paramref name="parent"/>'s children, and its DOM nodes where that falls in the DOM.</summary>
@@ -143,9 +735,22 @@
         <member name="M:BlazorNative.Components.DomRenderer.Forget(BlazorNative.Components.DomRenderer.Logical)">
             <summary>Drops what a removed subtree's elements were known by: their <c>@ref</c>s.</summary>
         </member>
+        <member name="M:BlazorNative.Components.DomRenderer.MirrorFlag(BlazorNative.Dom.Element,System.String,System.Boolean)">
+            <summary>A flag's attribute in the DOM while it is set, for a mirror's host (<see cref="P:BlazorNative.Components.DomRenderer.MarksEvents"/>).</summary>
+        </member>
         <member name="M:BlazorNative.Components.DomRenderer.Binding(BlazorNative.Components.DomRenderer.Logical,BlazorNative.Dom.Element,System.String,System.Int32)">
             <summary>The element's binding for the event attribute <paramref name="name"/> (<c>onclick</c>), listening from its first use.</summary>
             <param name="name">The attribute's name from <paramref name="start"/> on: a flag's attribute ends with the event's.</param>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Dispatch(BlazorNative.Dom.UiEventArgs,BlazorNative.Dom.Element,BlazorNative.Components.DomRenderer.Logical,BlazorNative.Components.DomRenderer.EventBinding)">
+            <remarks>
+            The element's <c>:preventDefault</c> and <c>:stopPropagation</c> are read after its handler and the render it caused,
+            as blazor.web.js reads them after dispatching to .NET, which in WebAssembly renders before it returns: a flag the
+            handler sets acts on its own event, so a component can choose by key.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Components.DomRenderer.Arguments(BlazorNative.Dom.UiEventArgs,BlazorNative.Dom.Element,BlazorNative.Components.DomRenderer.Logical,System.String)">
+            <param name="type">The DOM event's type the handler was bound by (<see cref="F:BlazorNative.Components.DomRenderer.EventBinding.Name"/>).</param>
         </member>
         <member name="M:BlazorNative.Components.DomRenderer.KeyName(BlazorNative.Dom.UiEventArgs)">
             <summary>The DOM <c>key</c> value: a named key's name ("Enter", "ArrowLeft"; <see cref="T:BlazorNative.UiKey"/>'s are the DOM's), else the character it types.</summary>
@@ -162,14 +767,55 @@
             <paramref name="started"/> sees the page once the components rendered into it (to watch its frames).
             </summary>
         </member>
+        <member name="M:BlazorNative.Components.RazorHost.RunAsView``1(System.String,System.String,System.Int32,System.String,System.Action{Microsoft.Extensions.DependencyInjection.IServiceCollection})">
+            <summary>
+            The same app as the view its runtime chose (<see cref="P:BlazorNative.Components.UiViewConnection.Current"/>, Mirror-Plan.md N6): the shell as
+            the host page and <typeparamref name="T"/> mounted at <paramref name="containerId"/>, through
+            <see cref="T:BlazorNative.Components.BlazorNativeHostBuilder"/>, which runs it headless until its view closes. <c>started</c> has no page to see.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.StaticWebAssetsHandler">
+            <summary>
+            An <see cref="T:System.Net.Http.HttpClient"/> handler for a native app's own base address (Hosting-Model-Plan.md HM3): a GET or HEAD of a
+            URL on the base is answered from the app's static web assets (the WebAssembly template's Weather page reads
+            <c>sample-data/weather.json</c> so), 404 when there is none; every other request goes to the inner client, as plain .NET.
+            </summary>
+            <remarks>
+            <see cref="M:BlazorNative.Components.BlazorNativeHostBuilder.Build"/> puts it under every <see cref="T:System.Net.Http.HttpClient"/> the app registers, so the
+            template's <c>AddScoped(sp => new HttpClient { BaseAddress = ... })</c> works unchanged (<see cref="M:BlazorNative.Components.StaticWebAssetsHandler.Wrap(System.Net.Http.HttpClient,BlazorNative.App.StaticWebAssets)"/>).
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Components.StaticWebAssetsHandler.#ctor(BlazorNative.App.StaticWebAssets,System.Net.Http.HttpMessageInvoker)">
+            <summary>
+            An <see cref="T:System.Net.Http.HttpClient"/> handler for a native app's own base address (Hosting-Model-Plan.md HM3): a GET or HEAD of a
+            URL on the base is answered from the app's static web assets (the WebAssembly template's Weather page reads
+            <c>sample-data/weather.json</c> so), 404 when there is none; every other request goes to the inner client, as plain .NET.
+            </summary>
+            <remarks>
+            <see cref="M:BlazorNative.Components.BlazorNativeHostBuilder.Build"/> puts it under every <see cref="T:System.Net.Http.HttpClient"/> the app registers, so the
+            template's <c>AddScoped(sp => new HttpClient { BaseAddress = ... })</c> works unchanged (<see cref="M:BlazorNative.Components.StaticWebAssetsHandler.Wrap(System.Net.Http.HttpClient,BlazorNative.App.StaticWebAssets)"/>).
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Components.StaticWebAssetsHandler.Wrap(System.Net.Http.HttpClient,BlazorNative.App.StaticWebAssets)">
+            <summary>
+            A client that serves <paramref name="assets"/> and sends the rest through <paramref name="client"/>: its base address,
+            timeout, buffer size, version and default headers copied. Disposing it disposes <paramref name="client"/>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.StaticWebAssetsHandler.Local(System.Net.Http.HttpRequestMessage)">
+            <summary>The answer from the assets for a request on the base; null for one that goes to the network.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.StaticWebAssetsHandler.Copy(System.Net.Http.HttpRequestMessage)">
+            <summary>The request as a new message: an <see cref="T:System.Net.Http.HttpClient"/> refuses one another client has sent.</summary>
+        </member>
         <member name="T:BlazorNative.Components.UiComponentServices">
             <summary>The services Razor components in the engine expect from their renderer's container.</summary>
         </member>
         <member name="M:BlazorNative.Components.UiComponentServices.AddUiComponents(Microsoft.Extensions.DependencyInjection.IServiceCollection)">
             <summary>
             Adds what <see cref="T:BlazorNative.Components.DomRenderer"/>'s components need: an error boundary's logger (to the console), the window
-            (<see cref="T:BlazorNative.Components.UiWindow"/>, one per container and so per renderer), and the <see cref="T:Microsoft.JSInterop.IJSRuntime"/> that answers
-            Blazor's own focus call (<see cref="T:BlazorNative.Components.UiJSRuntime"/>).
+            (<see cref="T:BlazorNative.Components.UiWindow"/>), and the <see cref="T:Microsoft.JSInterop.IJSRuntime"/> (<see cref="T:BlazorNative.Components.UiJSRuntime"/>), each one per container and so
+            per renderer.
             </summary>
         </member>
         <member name="T:BlazorNative.Components.UiDispatcher">
@@ -178,8 +824,11 @@
             thread (an async handler's continuation) waits in a queue that <see cref="M:BlazorNative.Components.UiDispatcher.Drain"/> runs on the UI thread, before a frame.
             </summary>
             <remarks>
-            While the dispatcher runs components' work (<see cref="M:BlazorNative.Components.UiDispatcher.Enter"/>), its synchronization context is current, so an await in
-            a handler or lifecycle method continues through the queue on the UI thread, as Blazor's own dispatcher arranges.
+            While the dispatcher runs components' work (<see cref="M:BlazorNative.Components.UiDispatcher.Enter"/>, and the work <c>InvokeAsync</c> runs at once), its
+            synchronization context is current, so an await in a handler or lifecycle method continues through the queue on the UI
+            thread, as Blazor's own dispatcher arranges. An
+            exception out of queued work (an <c>async void</c> handler's continuation) is reported through
+            <see cref="E:Microsoft.AspNetCore.Components.RenderTree.Renderer.UnhandledSynchronizationException"/>, and the queue goes on.
             </remarks>
         </member>
         <member name="M:BlazorNative.Components.UiDispatcher.Enter">
@@ -188,18 +837,33 @@
         <member name="M:BlazorNative.Components.UiDispatcher.Drain">
             <summary>Runs what other threads queued; on the UI thread.</summary>
         </member>
+        <member name="M:BlazorNative.Components.UiDispatcher.Report(System.Exception)">
+            <summary>Reports an exception out of the components' work, which the UI thread survives.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiDispatcher.Queued">
+            <summary>
+            Called on the queuing thread after work was queued, so the UI thread's wait ends (Mirror-Plan.md N6): a window's
+            platform, a view's channel. Set before work can be queued; it must not block.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiDispatcher.Post(System.Action)">
+            <summary>Queues <paramref name="work"/> for the next <see cref="M:BlazorNative.Components.UiDispatcher.Drain"/>, from any thread, the UI thread's own included.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiDispatcher.Started(System.Func{System.Threading.Tasks.Task})">
+            <summary>The task <paramref name="workItem"/> returns; a faulted one if it throws before it has one, so the caller's task faults, not the queue.</summary>
+        </member>
         <member name="T:BlazorNative.Components.UiElementContext">
             <summary>
             The context every <c>@ref</c> a <see cref="T:BlazorNative.Components.DomRenderer"/> captures carries: it leads the element calls
             (<see cref="T:BlazorNative.Components.UiElementReferenceExtensions"/>) to the renderer's element and page. It is a
-            <see cref="T:Microsoft.AspNetCore.Components.WebElementReferenceContext"/>, so Blazor's own <c>FocusAsync</c> reaches <see cref="T:BlazorNative.Components.UiJSRuntime"/>.
+            <see cref="T:Microsoft.AspNetCore.Components.WebElementReferenceContext"/>, so Blazor's own <c>FocusAsync</c> reaches the renderer's <see cref="T:BlazorNative.Components.UiJSRuntime"/>.
             </summary>
         </member>
         <member name="M:BlazorNative.Components.UiElementContext.#ctor(BlazorNative.Components.DomRenderer)">
             <summary>
             The context every <c>@ref</c> a <see cref="T:BlazorNative.Components.DomRenderer"/> captures carries: it leads the element calls
             (<see cref="T:BlazorNative.Components.UiElementReferenceExtensions"/>) to the renderer's element and page. It is a
-            <see cref="T:Microsoft.AspNetCore.Components.WebElementReferenceContext"/>, so Blazor's own <c>FocusAsync</c> reaches <see cref="T:BlazorNative.Components.UiJSRuntime"/>.
+            <see cref="T:Microsoft.AspNetCore.Components.WebElementReferenceContext"/>, so Blazor's own <c>FocusAsync</c> reaches the renderer's <see cref="T:BlazorNative.Components.UiJSRuntime"/>.
             </summary>
         </member>
         <member name="T:BlazorNative.Components.UiRect">
@@ -220,12 +884,20 @@
             JavaScript interop. They are synchronous, on the UI thread, and bring style and layout up to date first. Names follow
             the DOM's. An element that is removed, or a reference not yet captured, gives an empty result and changes nothing.
             </summary>
+            <remarks>
+            The calls that raise events (<see cref="M:BlazorNative.Components.UiElementReferenceExtensions.Focus(Microsoft.AspNetCore.Components.ElementReference,System.Boolean)"/>, <see cref="M:BlazorNative.Components.UiElementReferenceExtensions.Blur(Microsoft.AspNetCore.Components.ElementReference)"/>) wait, when made during a render batch (a
+            component's <c>OnAfterRender</c>), until the batch ends: their handlers then render in a batch of their own.
+            </remarks>
         </member>
         <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Focus(Microsoft.AspNetCore.Components.ElementReference,System.Boolean)">
             <summary>
             Gives the element the focus, as the DOM's <c>focus()</c>: only a focusable, rendered element takes it, and it is
-            scrolled into view unless <paramref name="preventScroll"/>. Returns whether it has the focus.
+            scrolled into view unless <paramref name="preventScroll"/>. Returns whether it has the focus; during a render batch,
+            when the focus moves after it, true.
             </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Focus(Microsoft.AspNetCore.Components.ElementReference,System.Boolean,System.Action{System.Boolean})">
+            <summary><see cref="M:BlazorNative.Components.UiElementReferenceExtensions.Focus(Microsoft.AspNetCore.Components.ElementReference,System.Boolean)"/>, then <paramref name="done"/> with its result, now or after the batch.</summary>
         </member>
         <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Blur(Microsoft.AspNetCore.Components.ElementReference)">
             <summary>Takes the focus from the element, as the DOM's <c>blur()</c>; nothing when it does not have it.</summary>
@@ -237,7 +909,11 @@
             </summary>
         </member>
         <member name="M:BlazorNative.Components.UiElementReferenceExtensions.GetBoundingClientRect(Microsoft.AspNetCore.Components.ElementReference)">
-            <summary>The element's border box relative to the viewport, in CSS pixels, as the DOM's <c>getBoundingClientRect()</c>; transforms are not applied.</summary>
+            <summary>
+            The bounds of the element's border box through its transforms and its ancestors', relative to the viewport, in CSS
+            pixels, as the DOM's <c>getBoundingClientRect()</c>.
+            </summary>
+            <remarks>Shown in another app's page, the host's measurement as of its last frame: a frame late, and empty until the host has measured it (Mirror-Plan.md N5, ER14).</remarks>
         </member>
         <member name="M:BlazorNative.Components.UiElementReferenceExtensions.GetSelection(Microsoft.AspNetCore.Components.ElementReference)">
             <summary>A text field's or text area's selection, in UTF-16 positions (start = end: the caret); (0, 0) for anything else.</summary>
@@ -248,20 +924,279 @@
         <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Select(Microsoft.AspNetCore.Components.ElementReference)">
             <summary>Selects a text control's whole value, as the DOM's <c>select()</c>.</summary>
         </member>
+        <member name="M:BlazorNative.Components.UiElementReferenceExtensions.Mirrored(Microsoft.AspNetCore.Components.ElementReference,BlazorNative.Dom.Element@,BlazorNative.Components.DomRenderer@)">
+            <summary>The element, when its renderer's document is shown through a mirror: its calls then go to the host.</summary>
+        </member>
         <member name="T:BlazorNative.Components.UiJSRuntime">
             <summary>
-            The <see cref="T:Microsoft.JSInterop.IJSRuntime"/> components get here (Cross-Platform-Plan.md §3.2 B): there is no script, so only Blazor's own
-            element focus (<c>ElementReference.FocusAsync</c>) is answered, by the engine. Any other call fails at once, naming
-            itself, so a component that needs JavaScript says so rather than waiting forever.
+            The <see cref="T:Microsoft.JSInterop.IJSRuntime"/> components get here (Hosting-Model-Plan.md §3.3 C): there is no script, so every call completes
+            with its result type's default, and each name is reported once. Blazor's own two focus calls are the exception, answered
+            by the engine: <c>ElementReference.FocusAsync</c> and <c>FocusOnNavigate</c>. One per service container, as the renderer
+            it belongs to (<see cref="P:BlazorNative.Components.DomRenderer.JSRuntime"/>).
             </summary>
+            <remarks>
+            A call whose result is an <see cref="T:Microsoft.JSInterop.IJSObjectReference"/> (a module's <c>import</c>) gets a reference whose calls complete
+            the same way, so an app's interop does nothing rather than fail. During a render batch a focus call's task completes when
+            the focus moves, after the batch.
+            </remarks>
         </member>
-        <member name="F:BlazorNative.Components.UiJSRuntime.FocusIdentifier">
-            <summary>What <c>ElementReference.FocusAsync</c> invokes (ASP.NET Core's <c>DomWrapperInterop.Focus</c>).</summary>
+        <member name="F:BlazorNative.Components.UiJSRuntime.Focus">
+            <summary>The names the engine answers, and nothing else: Blazor's <c>DomWrapperInterop</c>.</summary>
+        </member>
+        <member name="F:BlazorNative.Components.UiJSRuntime.FocusBySelector">
+            <summary>The names the engine answers, and nothing else: Blazor's <c>DomWrapperInterop</c>.</summary>
         </member>
         <member name="F:BlazorNative.Components.UiJSRuntime.JsonSerialized">
             <summary>
             IJSRuntime's annotation on <c>TValue</c> (Microsoft.JSInterop's internal <c>JsonSerialized</c>), which overrides must
             repeat or NativeAOT fails with IL2095.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiJSRuntime.Detach">
+            <summary>The renderer is gone (the app loaded again): a focus by selector waiting for it goes too; the next renderer may attach.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiJSRuntime.Unanswered">
+            <summary>The names of the calls that completed unanswered, each once, in no order.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiJSRuntime.FocusFirst``1(System.String)">
+            <summary>
+            Blazor's <c>focusBySelector</c>: the first element the selector matches gets the focus without scrolling, made focusable
+            by <c>tabindex="-1"</c> when it has no tabindex, as Blazor's script does (a page's heading after a navigation). Before
+            the page is first laid out (the app's first render), it waits for that: only a rendered element takes the focus.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiJSRuntime.LaidOut">
+            <summary>Whether the page has been laid out at a size: what its first frame does. A mirrored page's host lays it out before it focuses.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiJSRuntime.RunPending">
+            <summary>Runs a focus by selector asked for before the page was first laid out, once it has been (the host calls it before each frame).</summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiJSRuntime.ObjectReference">
+            <summary>What an unanswered call that makes an object (a module's <c>import</c>) gives: its calls are unanswered too, named after it.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiJSRuntime.ObjectReference.#ctor(BlazorNative.Components.UiJSRuntime,System.String)">
+            <summary>What an unanswered call that makes an object (a module's <c>import</c>) gives: its calls are unanswered too, named after it.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiNavigationManager">
+            <summary>
+            Blazor's <see cref="T:Microsoft.AspNetCore.Components.NavigationManager"/> in a native app (Hosting-Model-Plan.md §4), as Blazor WebAssembly's with its
+            script and the browser's session history: the URL is the app's own, on the fixed origin
+            (<see cref="F:BlazorNative.Components.BlazorNativeHost.Origin"/>), and navigating within the app's base changes it in place, after the
+            location-changing handlers (<c>NavigationLock</c>) agree. A URL outside the base leads nowhere natively: it is reported
+            once and nothing changes. Also the router's link interception, always on, and its scroll to a fragment (<c>:target</c>,
+            scrolled into view).
+            </summary>
+            <remarks>
+            <para>
+            The history is a list of entries, each a URL, its <see cref="P:Microsoft.AspNetCore.Components.NavigationManager.HistoryEntryState"/> and the document it
+            belongs to; back and forward (<see cref="M:BlazorNative.Components.UiNavigationManager.Go(System.Int32)"/>: the host's Alt+Left and Alt+Right, a mouse's back and forward buttons)
+            step through it as Blazor's script handles a browser's <c>popstate</c>: the handlers asked with
+            <c>IsNavigationIntercepted</c> false, then <see cref="E:Microsoft.AspNetCore.Components.NavigationManager.LocationChanged"/> raised with it true.
+            </para>
+            <para>
+            As WebAssembly's, <see cref="M:Microsoft.AspNetCore.Components.NavigationManager.NavigateTo(System.String,Microsoft.AspNetCore.Components.NavigationOptions)"/> asks the handlers first, with
+            the URL as given, and changes the location later, never inside the call: <see cref="E:Microsoft.AspNetCore.Components.NavigationManager.LocationChanged"/>
+            is raised from the dispatcher's queue, after the caller returned. A followed link changes it at once, after the click's
+            handlers; one to a fragment of the page adds an entry and targets the element, raising nothing. A forced load
+            (<c>forceLoad</c>) and <see cref="M:BlazorNative.Components.UiNavigationManager.Refresh(System.Boolean)"/> load the app again (<see cref="T:BlazorNative.Components.BlazorNativeHost"/>: its root components
+            rendered anew in a new scope), as a browser loads the page again; an entry of another load is loaded again when back
+            or forward reaches it. Read against aspnetcore's <c>NavigationManager.ts</c> and <c>WebAssemblyNavigationManager.cs</c>
+            (Engineering-Notes.md, Blazor's SDKs).
+            </para>
+            </remarks>
+        </member>
+        <member name="T:BlazorNative.Components.UiNavigationManager.Entry">
+            <summary>
+            A history entry: its URL as the browser's address bar has it, its state, the load of the app it belongs to, and the
+            document's scroll position (CSS px) when it was left.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Entry.#ctor(System.String,System.String,System.Int32)">
+            <summary>
+            A history entry: its URL as the browser's address bar has it, its state, the load of the app it belongs to, and the
+            document's scroll position (CSS px) when it was left.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.#ctor(System.String,System.String)">
+            <param name="baseUri">The app's base, ending in '/'.</param>
+            <param name="uri">Where it starts, within the base.</param>
+        </member>
+        <member name="P:BlazorNative.Components.UiNavigationManager.Loading">
+            <summary>
+            The app is to be loaded again at a URL with a state (a forced load, a refresh, an entry of another document): the
+            host renders its root components anew (<see cref="T:BlazorNative.Components.BlazorNativeHost"/>). Unset, a load navigates in place.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiNavigationManager.RefreshesInPlace">
+            <summary>
+            Whether <see cref="M:BlazorNative.Components.UiNavigationManager.Refresh(System.Boolean)"/> without <c>forceReload</c> stays in place, as blazor.web.js's enhanced refresh keeps a
+            Web App's interactive components; else it loads the app again, as blazor.webassembly.js's does.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiNavigationManager.History">
+            <summary>The history's URLs, oldest first, and which is current: for the host, never components.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.CanGo(System.Int32)">
+            <summary>Whether there is an entry <paramref name="steps"/> away: back (negative) or forward (positive).</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Go(System.Int32)">
+            <summary>
+            Back (negative) or forward (positive) through the history, as a browser's buttons: for the host's keys and buttons,
+            never components (Blazor has no such API; its apps call the browser's). The handlers are asked from the dispatcher's
+            queue; nothing at the history's end.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Refresh(System.Boolean)">
+            <summary>As WebAssembly's, no handler is asked: the app is loaded again, or for a Web App stays in place (<see cref="P:BlazorNative.Components.UiNavigationManager.RefreshesInPlace"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Reload">
+            <summary>The app loaded again at the current entry (a refresh, the error UI's Reload), which keeps its state.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiNavigationManager.Address">
+            <summary>
+            The current entry's URL, as a browser's address bar has it: <see cref="P:Microsoft.AspNetCore.Components.NavigationManager.Uri"/> but after a link to a
+            fragment of the page, which Blazor's own location does not follow.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.NavigateToAsync(System.String,Microsoft.AspNetCore.Components.NavigationOptions)">
+            <summary>WebAssembly's order: the handlers for every navigation by code, told the URL as the caller gave it, then the browser's part.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Follow(System.String)">
+            <summary>
+            A link within the base followed (<see cref="T:BlazorNative.Components.BlazorNativeHost"/>): one to a fragment of the page adds an entry and
+            targets its element; another asks the handlers, then navigates, at once.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Commit(System.String,System.String,System.Boolean,System.Boolean)">
+            <summary>
+            The browser's part of an internal navigation, as Blazor's script does it: a fragment of the page the address shows
+            adds or replaces an entry and targets its element, without <see cref="E:Microsoft.AspNetCore.Components.NavigationManager.LocationChanged"/> (Blazor's
+            own <see cref="P:Microsoft.AspNetCore.Components.NavigationManager.Uri"/> stays); any other URL adds or replaces an entry, then the location changes,
+            and the document scrolls to its top after the next batch when the path changed (<c>resetScrollAfterNextBatch</c>).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.IsSamePath(System.String,System.String)">
+            <summary>Whether two URLs differ at most in their query and fragment: Blazor's test before it resets the scroll.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.SaveScroll">
+            <summary>The document's scroll position kept in the entry being left, as a browser keeps it for its traversal.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.ScrollDocument(System.ValueTuple{System.Single,System.Single},System.Boolean)">
+            <summary>
+            The document scrolled to <paramref name="position"/> (CSS px), clamped; after a layout brought up to date when
+            <paramref name="layout"/>, so a position restored is clamped by the content just rendered, not the last frame's.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.GoAsync(System.Int32)">
+            <summary>
+            A browser's <c>popstate</c>, as Blazor's script handles it: the handlers asked, then the location changes; another
+            document's entry loads the app again, at its top. Within a load the entry's scroll position comes back once the
+            location change rendered, as Chromium's <c>history.scrollRestoration</c> <c>auto</c> restores it after Blazor's first
+            batch: a page whose first batch is shorter (still loading) stays clamped, a fragment's element is not scrolled to.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Restart(System.String,System.String)">
+            <summary>The location the app was loaded again at, set before its root components render: no event, as a fresh page's.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.IsSamePageWithHash(System.String)">
+            <summary>Blazor's <c>isSamePageWithHash</c>: <paramref name="absoluteUri"/> has a fragment and is otherwise the page the address shows.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Later(System.Func{System.Threading.Tasks.Task})">
+            <summary>
+            Runs <paramref name="navigation"/> from the dispatcher's queue, after the caller returned (as WebAssembly's script
+            answers .NET's call later); at once before the renderer exists.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiNavigationManager.Navigating">
+            <summary>
+            Whether a navigation is under way: posted and not yet done, its handlers perhaps awaiting (a <c>NavigationLock</c>'s).
+            For the host, never components (the web mirror holds a viewer's answer until it settles, Web-Mirror-Plan.md WM4).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.IsWithinBase(System.String)">
+            <summary>Whether <paramref name="absoluteUri"/> is within the app's base: a route of the app, not a place elsewhere.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.ReportUnopened(System.String,System.String)">
+            <summary>
+            A link or navigation leaving the app's base, or for another window: nothing natively (Hosting-Model-Plan.md §7: the
+            platform seam has no opener); reported once per URL, with <paramref name="why"/>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.SetNavigationLockState(System.Boolean)">
+            <summary>
+            Nothing: in a browser it has Blazor's script hold the history's own navigations for the location-changing handlers;
+            here every navigation, back and forward included, asks them. The base refuses navigation locks.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Microsoft#AspNetCore#Components#Routing#INavigationInterception#EnableNavigationInterceptionAsync">
+            <summary>Interception is always on: every link within the base navigates in place (<see cref="T:BlazorNative.Components.BlazorNativeHost"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiNavigationManager.Microsoft#AspNetCore#Components#Routing#IScrollToLocationHash#RefreshScrollPositionForHash(System.String)">
+            <summary>
+            The fragment's element becomes <c>:target</c> and is scrolled into view, as Blazor's <c>scrollToElement</c> does each
+            time (its target unchanged too), against the layout of what was just rendered; nothing without one.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiQuery">
+            <summary>The DOM's <c>querySelector</c> over the engine's selectors: where a root component is mounted, what Blazor's focus by selector focuses.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiQuery.First(BlazorNative.Dom.ParentNode,System.String)">
+            <summary>
+            The first element in tree order under <paramref name="root"/> that <paramref name="selector"/> (a selector list) matches;
+            null when none does or the selector is not one the engine reads (its diagnostic printed).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiQuery.Next(BlazorNative.Dom.Element,BlazorNative.Dom.ParentNode)">
+            <summary>The element after <paramref name="element"/> in tree order within <paramref name="root"/>; null at its end.</summary>
+        </member>
+        <member name="T:BlazorNative.Components.UiViewConnection">
+            <summary>
+            The view seam (Mirror-Plan.md N6, Embedding-Requirements.md ER15): what a runtime gives an app that is to start as a view
+            of another app's page instead of opening a window. The app's startup is unchanged: <see cref="T:BlazorNative.Components.BlazorNativeHostBuilder"/>
+            and <see cref="T:BlazorNative.Components.RazorHost"/> find the connection (<see cref="P:BlazorNative.Components.UiViewConnection.Current"/>), base the app at <c>/apps/{name}/</c>, start it
+            headless as a guest over <see cref="P:BlazorNative.Components.UiViewConnection.Channel"/> and register its static web assets with its host; its run returns when the
+            view closes, from either side.
+            </summary>
+            <remarks>
+            A runtime makes the choice: a host running guests in its own process sets the connection for the guest's startup on the
+            guest's thread (<see cref="M:BlazorNative.Components.UiViewConnection.Run``1(BlazorNative.Components.UiViewConnection,System.Func{``0})"/>, as <see cref="T:BlazorNative.Components.BlazorNativeViews"/> does); another transport (a socket, os.net's
+            exports) makes a <see cref="T:BlazorNative.Mirror.MirrorChannel"/> end of its own and does the same. Window concepts map onto the view: the
+            title is the head's (<c>PageTitle</c>), the icon its <c>link rel="icon"</c>, <c>UiWindow.Close</c> closes the view, the
+            viewport, the device pixel ratio and whether the view is shown come with the host's frames.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Components.UiViewConnection.#ctor(System.String,BlazorNative.Mirror.MirrorChannel,System.String,System.String)">
+            <param name="name">The view's name: its URL is <c>/apps/{name}/</c> on the shared origin.</param>
+            <param name="channel">The guest's end of the view's channel.</param>
+            <param name="appName">The app's name, its static web assets' (<c>{appName}.staticwebassets.*.json</c>); null: the entry assembly's.</param>
+            <param name="appDirectory">Where the app's files are; null: <c>UiHost.AppDirectory</c>.</param>
+        </member>
+        <member name="P:BlazorNative.Components.UiViewConnection.Current">
+            <summary>The connection the app starting on this thread is to run as, if any: a runtime's choice (<see cref="M:BlazorNative.Components.UiViewConnection.Run``1(BlazorNative.Components.UiViewConnection,System.Func{``0})"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiViewConnection.StartPath">
+            <summary>
+            Where the app starts, relative to the view's base (<c>weather?day=2</c>): the rest of the frame's <c>src</c> below
+            <c>/apps/{name}/</c>, as a browser's frame loads it (Tech-Debt S103); null or empty for the base.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiViewConnection.BaseAddress">
+            <summary>The view's base address, <c>{origin}apps/{name}/</c>: the app's own, its links and assets under it.</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiViewConnection.ViewBase(System.String)">
+            <summary>The base address of the view named <paramref name="name"/>.</summary>
+        </member>
+        <member name="P:BlazorNative.Components.UiViewConnection.AssetsRegistered">
+            <summary>
+            Called on the guest's thread as it starts, with what serves its static web assets (Embedding-Requirements.md ER18):
+            in one process the resolver itself, which the host reads its view's sheets, images and fonts through; another
+            transport carries it as it chooses (paths the host reads, bytes in the batches).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiViewConnection.Run``1(BlazorNative.Components.UiViewConnection,System.Func{``0})">
+            <summary>
+            Runs <paramref name="startup"/> (an app's entry point) on this thread as the view <paramref name="connection"/> names:
+            an app on the DOM API that calls <c>UiHost.Run</c> itself runs its page as the view too (<see cref="T:BlazorNative.App.UiViewSeat"/>).
             </summary>
         </member>
         <member name="T:BlazorNative.Components.UiWindow">
@@ -274,6 +1209,9 @@
         </member>
         <member name="P:BlazorNative.Components.UiWindow.Page">
             <summary>The page the renderer's components are in, which the host shows: null when it draws off screen (a test).</summary>
+        </member>
+        <member name="M:BlazorNative.Components.UiWindow.Detach">
+            <summary>The renderer is gone (the app loaded again, <see cref="T:BlazorNative.Components.BlazorNativeHost"/>): its frame callbacks with it; the next renderer may attach.</summary>
         </member>
         <member name="P:BlazorNative.Components.UiWindow.Clipboard">
             <summary>The text copied or cut last, which Ctrl+V pastes.</summary>
@@ -292,17 +1230,33 @@
         <member name="M:BlazorNative.Components.UiWindow.BeforeFrame">
             <summary>
             Before each frame: a title set before the page was shown reaches the platform, and the callbacks asked for before
-            this frame run; those they ask for wait for the next one.
+            this frame run; those they ask for wait for the next one. A callback that throws is reported as the dispatcher's
+            work is (<see cref="T:BlazorNative.Components.UiDispatcher"/>), and the others still run.
             </summary>
         </member>
         <member name="P:BlazorNative.Components.UiWindow.InnerWidth">
-            <summary>The viewport's width in CSS pixels, as the DOM's <c>innerWidth</c>: the size the page was last laid out at; 0 before.</summary>
+            <summary>
+            The viewport's width in CSS pixels, as the DOM's <c>innerWidth</c>: the size the page was last laid out at, divided by
+            its device pixel ratio; 0 before.
+            </summary>
+            <remarks>
+            At a ratio, rounded to whole CSS px, as the DOM's <c>long</c>: the device size was rounded from a whole CSS (logical)
+            size, which this gives back for any ratio of at least 1 (a 641 px window at 1.5 is 962 device px).
+            </remarks>
+            <remarks>Shown in another app's page, the host's frame's as of its last frame (Mirror-Plan.md N5).</remarks>
         </member>
         <member name="P:BlazorNative.Components.UiWindow.Title">
-            <summary>The window's title; one set here reaches the window at the next frame.</summary>
+            <summary>
+            The window's title; one set here reaches the window at the next frame. Shown in another app's page, it is the
+            document's title, as the DOM's <c>document.title</c> sets it (the head's last <c>title</c>, made when there is none),
+            which the host reads (Mirror-Plan.md N6).
+            </summary>
         </member>
         <member name="M:BlazorNative.Components.UiWindow.Close">
-            <summary>Asks the app to stop, as the window's close does; nothing before the page is shown.</summary>
+            <summary>
+            Asks the app to stop, as the window's close does; nothing before the page is shown. Shown in another app's page, it
+            closes the view (Mirror-Plan.md N6): the host is told, and the app's run returns.
+            </summary>
         </member>
         <member name="P:BlazorNative.Components.UiWindow.LastUpdate">
             <summary>
@@ -325,7 +1279,8 @@
         <member name="M:BlazorNative.Components.UiWindow.PreventDefault">
             <summary>
             Cancels the engine's default action (a key's scrolling, a press's focusing) for the event being handled, as the DOM's
-            <c>event.preventDefault()</c>: for a choice made in the handler, which <c>@on…:preventDefault</c> cannot make.
+            <c>event.preventDefault()</c>, for a choice made in the handler. A component that is to run in a browser too binds
+            <c>@on…:preventDefault</c> to a flag the handler sets instead, read after the handler (<see cref="T:BlazorNative.Components.DomRenderer"/>).
             </summary>
             <remarks>Only in a handler's synchronous part; nothing outside one.</remarks>
         </member>

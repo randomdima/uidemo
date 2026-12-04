@@ -4,6 +4,33 @@
         <name>BlazorNative.Platform.Wayland</name>
     </assembly>
     <members>
+        <member name="T:BlazorNative.Platform.Wayland.KeyRepeat">
+            <summary>
+            A held key's repeat, which a Wayland client does itself from <c>wl_keyboard.repeat_info</c>: the key repeats after the
+            delay, then at the rate; a rate of 0 or less turns repeating off. Times are <see cref="P:System.Environment.TickCount64"/>'s.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Platform.Wayland.KeyRepeat.Key">
+            <summary>The key repeating (an XKB keycode); 0 for none.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.KeyRepeat.Configure(System.Int32,System.Int32)">
+            <summary>The compositor's <c>repeat_info</c>: keys a second, milliseconds before the first repeat.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.KeyRepeat.IntervalMilliseconds(System.Int32)">
+            <summary>Milliseconds between repeats at <paramref name="rate"/>: at least 1, so a rate above 1000 cannot spin; -1 for no repeat.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.KeyRepeat.Pressed(System.UInt32,System.Boolean,System.Int64)">
+            <summary>A key went down: it repeats from <paramref name="now"/> plus the delay if it <paramref name="repeats"/> and repeating is on.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.KeyRepeat.Released(System.UInt32)">
+            <summary>A key went up: it stops repeating if it was the one.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.KeyRepeat.Wait(System.Int32,System.Int64)">
+            <summary>How long a wait of <paramref name="timeout"/> milliseconds may last before the next repeat is due.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.KeyRepeat.Due(System.Int64)">
+            <summary>Whether the key repeats at <paramref name="now"/>; the next repeat is then an interval later.</summary>
+        </member>
         <member name="T:BlazorNative.Platform.Wayland.WlMessage">
             <summary>libwayland-client's <c>struct wl_message</c>.</summary>
         </member>
@@ -35,7 +62,7 @@
         <member name="T:BlazorNative.Platform.Wayland.Protocols">
             <summary>
             The interfaces of the non-core protocols used, as libwayland's tables in native memory, written from the published
-            protocols (xdg-shell, cursor-shape-v1, xdg-decoration-unstable-v1) at the versions bound. A message's types have one
+            protocols (xdg-shell, cursor-shape-v1, xdg-decoration-unstable-v1, viewporter, fractional-scale-v1) at the versions bound. A message's types have one
             entry per argument: for object and new_id arguments the interface named in order (core ones are libwayland's), else null.
             </summary>
         </member>
@@ -48,8 +75,60 @@
         <member name="T:BlazorNative.Platform.Wayland.Xkb.RuleNames">
             <summary>xkb_rule_names: the RMLVO a keymap is compiled from; null fields take the defaults.</summary>
         </member>
-        <member name="T:BlazorNative.Platform.Wayland.Libc">
-            <summary>The few libc calls the wait and the keymap need.</summary>
+        <member name="T:BlazorNative.Platform.Wayland.SurfaceScale">
+            <summary>
+            A surface's scale in fractional-scale-v1's 120ths, and the conversions between the protocol's logical px and the
+            engine's device px (HiDPI-Plan.md §4). Sizes round as fractional-scale-v1 says for a toplevel: half away from zero.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.SurfaceScale.One">
+            <summary>Scale 1: fractional-scale-v1's denominator.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.SurfaceScale.Of(System.Single)">
+            <summary>The scale nearest <paramref name="ratio"/>, at least 1/120.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.SurfaceScale.Device(System.Int32,System.Int32)">
+            <summary>
+            A logical length in device px: a buffer's size for a surface of that size ("multiplying the surface size by the
+            intended scale … rounded halfway away from zero", fractional-scale-v1.xml).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.SurfaceScale.Logical(System.Int32,System.Int32)">
+            <summary>A device length in logical px, rounded half away from zero.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.SurfaceScale.LogicalCeiling(System.Int32,System.Int32)">
+            <summary>The logical coordinate at or after a device one: a region's start, rounded inward.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.SurfaceScale.LogicalFloor(System.Int32,System.Int32)">
+            <summary>The logical coordinate at or before a device one: a region's end, rounded inward.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.SurfaceScale.DevicePoint(System.Int32,System.Int32)">
+            <summary>The device px a <c>wl_fixed</c> logical coordinate (1/256 px) falls in; at scale 1, <c>fixed &gt;&gt; 8</c>.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.SurfaceScale.Destination(System.ValueTuple{System.Int32,System.Int32},System.ValueTuple{System.Int32,System.Int32},System.Int32)">
+            <summary>
+            The viewport's destination for a buffer of <paramref name="buffer"/> device px on a window of <paramref name="window"/>
+            logical px: the window's size and, beyond it, the rest of the buffer (a shadow drawn around it) in logical px.
+            </summary>
+            <remarks>
+            The buffer is <see cref="M:BlazorNative.Platform.Wayland.SurfaceScale.Device(System.Int32,System.Int32)"/> of the destination, as the protocol asks, when the part beyond the window is a
+            whole device length at the scale: the window frame's shadow, <c>Device(2 × margin)</c>, is at every multiple of 0.25.
+            </remarks>
+        </member>
+        <member name="T:BlazorNative.Platform.Wayland.ViewportDestination">
+            <summary>
+            The <c>wp_viewport</c> destination last sent: double-buffered surface state, applied by the commit Mesa makes inside the
+            present, so it is sent before each present whose buffer would otherwise be shown at the wrong size (HiDPI-Plan.md §4).
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.ViewportDestination.Unset">
+            <summary>No destination: the surface is its buffer's size. A new viewport's state.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.ViewportDestination.Next(System.ValueTuple{System.Int32,System.Int32},System.ValueTuple{System.Int32,System.Int32},System.Int32,System.ValueTuple{System.Int32,System.Int32}@)">
+            <summary>
+            Whether a present of <paramref name="buffer"/> on a <paramref name="window"/> of logical px at <paramref name="scale"/>
+            needs a new destination first, and which (<see cref="F:BlazorNative.Platform.Wayland.ViewportDestination.Unset"/> at scale 1, as before any was sent).
+            </summary>
         </member>
         <member name="T:BlazorNative.Platform.Wayland.WaylandKeys">
             <summary>What evdev buttons (linux/input-event-codes.h), cursors, window states and event times mean to Wayland; keysyms are <see cref="T:BlazorNative.Platform.Keysyms"/>.</summary>
@@ -92,12 +171,68 @@
             else <see cref="P:BlazorNative.Platform.Wayland.WaylandPlatform.DrawsNoFrame"/> and the app draws them, moving and resizing through xdg_toplevel. Presented with
             MAILBOX and paced by frame callbacks (<see cref="P:BlazorNative.Platform.Wayland.WaylandPlatform.FrameWaitMilliseconds"/>); nothing is drawn while the compositor says
             the window is suspended (<see cref="F:BlazorNative.Platform.UiWindowState.Suspended"/>).
+            At the output's scale (HiDPI-Plan.md H3): wp_fractional_scale_v1's preferred scale with a wp_viewport whose destination
+            is the logical size, else an integer one (<c>wl_surface.preferred_buffer_scale</c>, else the outputs entered), and the
+            buffer that many device px. The protocol's logical px are converted here; the host sees device px only.
             Every event is dispatched on the UI thread, inside <see cref="M:BlazorNative.Platform.Wayland.WaylandPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/> (or <see cref="M:BlazorNative.Platform.Wayland.WaylandPlatform.Open(System.String,System.Int32,System.Int32)"/>'s round trips); listeners
             reach the one platform of the process through a static.
             </summary>
         </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform.IgnoreVariable">
+            <summary>
+            Globals (by interface name) and events to act as if the compositor did not offer, comma-separated, for running the
+            fallbacks on a compositor that has the better ones: <c>wp_fractional_scale_manager_v1</c>, <c>wp_viewporter</c>,
+            <c>wl_surface.preferred_buffer_scale</c>.
+            </summary>
+        </member>
         <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._wakeFd">
             <summary>An eventfd polled with the display's, which <see cref="M:BlazorNative.Platform.Wayland.WaylandPlatform.WakeWait"/> makes readable; -1 when there is none.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._logical">
+            <summary>The window's geometry in logical px: what the compositor configured, or chose at opening; the next configure's; the largest it would show.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._pending">
+            <summary>The window's geometry in logical px: what the compositor configured, or chose at opening; the next configure's; the largest it would show.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._bounds">
+            <summary>The window's geometry in logical px: what the compositor configured, or chose at opening; the next configure's; the largest it would show.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._scale">
+            <summary>The scale in 120ths (<see cref="T:BlazorNative.Platform.Wayland.SurfaceScale"/>), from what is known; its sources, 0 for unknown; the integer scale last sent without a viewport.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._forcedScale">
+            <summary>The scale in 120ths (<see cref="T:BlazorNative.Platform.Wayland.SurfaceScale"/>), from what is known; its sources, 0 for unknown; the integer scale last sent without a viewport.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._fractionalScale">
+            <summary>The scale in 120ths (<see cref="T:BlazorNative.Platform.Wayland.SurfaceScale"/>), from what is known; its sources, 0 for unknown; the integer scale last sent without a viewport.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._preferredBufferScale">
+            <summary>The scale in 120ths (<see cref="T:BlazorNative.Platform.Wayland.SurfaceScale"/>), from what is known; its sources, 0 for unknown; the integer scale last sent without a viewport.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._bufferScale">
+            <summary>The scale in 120ths (<see cref="T:BlazorNative.Platform.Wayland.SurfaceScale"/>), from what is known; its sources, 0 for unknown; the integer scale last sent without a viewport.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._presentedScale">
+            <summary>
+            The scale of the last buffer presented, 0 before the first: input is converted at it, as the page it reaches was laid
+            out for it, and the pointer is delivered again when it changes.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._pointerX">
+            <summary>The pointer's position in logical <c>wl_fixed</c> (1/256 px), converted to device px when delivered.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._pointerY">
+            <summary>The pointer's position in logical <c>wl_fixed</c> (1/256 px), converted to device px when delivered.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.Wayland.WaylandPlatform.DeviceScale">
+            <summary>The compositor's preferred scale for the surface, or <see cref="P:BlazorNative.Platform.UiPlatform.ForcedRatio"/>; whole without a viewport.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.PresentingBuffer(System.Int32,System.Int32)">
+            <remarks>
+            The viewport's destination (else the buffer scale) is double-buffered surface state: sent here, on the thread that
+            presents, it is in the commit Mesa makes inside vkQueuePresentKHR with this buffer (Engineering-Notes.md, Platforms).
+            At scale 1 nothing is sent, as before there was a viewport.
+            </remarks>
         </member>
         <member name="P:BlazorNative.Platform.Wayland.WaylandPlatform.PrefersMailbox">
             <summary>
@@ -115,11 +250,17 @@
             (Engineering-Notes.md, Platforms).
             </remarks>
         </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.Logical(System.Int32,System.Int32,System.Int32)">
+            <summary>A device length the host gave, in logical px; the window's own size is its configured one, whatever the scale.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.UpdateScale">
+            <summary>The scale from what is known: forced, else the fractional one, else the integer one, else the outputs entered.</summary>
+        </member>
         <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.SetOpaqueRegion(System.Nullable{BlazorNative.Paint.PixelRect})">
             <remarks>
             Without it Mutter takes the translucent swapchain's surface as see-through everywhere: what lies under the window is
             painted and keeps its frame callbacks, and is never suspended (Performance-Plan.md P16). Sent, like the input region, before
-            the present's commit, which applies it.
+            the present's commit, which applies it. In logical px rounded inward: a logical px claimed is wholly opaque.
             </remarks>
         </member>
         <member name="M:BlazorNative.Platform.Wayland.WaylandPlatform.DeliverKey(System.UInt32,System.Boolean,System.Int64)">

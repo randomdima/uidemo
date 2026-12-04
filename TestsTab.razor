@@ -1,10 +1,9 @@
 @implements IDisposable
-@* The scenarios the performance work tested and measured (docs/Performance-Plan.md, P0–P15), one at a time: their list on
+@* The scenarios the performance work tested and measured (common/Performance-Plan.md, P0–P15), one at a time: their list on
    the left, the chosen one beside it, built only while chosen. Each control's change is measured as the engine draws it:
-   the figures are read a frame after the frame that brought the change up to date (UiWindow.LastUpdate). *@
-@using BlazorNative
-@using BlazorNative.Components
-@inject UiWindow Window
+   the figures are read a frame after the frame that brought the change up to date (IDemoCosts.LastUpdate). *@
+@inject IDemoPage Page
+@inject IDemoCosts Costs
 <div class="tests">
     <div class="scenarios" id="scenarios">
         @for (int i = 0; i < scenarios.Length; i++)
@@ -40,7 +39,7 @@
 
     private static readonly Item[] scenarios =
     [
-        new("list", "Large list", "10,000 keyed rows: an edit costs the same per row at any length, layout reuses its boxes and allocates nothing, and paint writes only the rows in view (P5, P7, P10, P13, P15). Razor's render and diff come before the update, in its own figure. Prepending and shuffling restyle every row: this page's :nth-child() and ~ rules (Structural selectors) reach every later sibling of any element (Tech-Debt S58)."),
+        new("list", "Large list", "10,000 keyed rows: an edit costs the same per row at any length, layout reuses its boxes and allocates nothing, and paint writes only the rows in view (P5, P7, P10, P13, P15). Razor's render and diff come before the update, in its own figure. Appending and prepending restyle only the new rows: this page's :nth-child() and ~ rules (Structural selectors) reach only siblings that can match them (P10, S58); shuffling moves, and so restyles, every row."),
         new("restyle", "Restyle reach", "Over 2,000 elements: a change restyles what its selectors reach, the subtree for a class an ancestor's selector tests, one element for its own class, its children when it changes what they inherit; hovering a cell restyles that cell (P3)."),
         new("selectors", "Structural selectors", "Inserting or removing an item restyles the siblings these selectors can see change, not the whole list; :nth-child() reads positions numbered once (P3, P10)."),
         new("animations", "Animations", "A delayed transition, a steps() animation, keyframes with an implicit none transform, an animated gradient, and children following an animated parent (P1, P2, P3: S52, S53, S54)."),
@@ -75,20 +74,20 @@
     /// </remarks>
     public void Measure(string change)
     {
-        if (!PerformanceDiagnostics.Enabled)
+        if (!Costs.Available)
             return;
         int generation = ++measured;
-        Window.RequestAnimationFrame(_ =>
+        Page.RequestAnimationFrame(_ =>
         {
-            UiEventCosts razor = Window.LastEvent;
-            Window.RequestAnimationFrame(_ => Show(generation, change, razor));
+            DemoEventCosts razor = Costs.LastEvent;
+            Page.RequestAnimationFrame(_ => Show(generation, change, razor));
         });
     }
 
-    private void Show(int generation, string change, UiEventCosts razor)
+    private void Show(int generation, string change, DemoEventCosts razor)
     {
         if (generation == measured && !disposed)
-            costs.Show(change, razor, Window.LastUpdate);
+            costs.Show(change, razor, Costs.LastUpdate);
     }
 
     public void Dispose() => disposed = true;

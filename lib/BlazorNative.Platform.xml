@@ -54,6 +54,18 @@
         <member name="M:BlazorNative.Platform.Keysyms.TextOf(System.UInt32)">
             <summary>The text a key types, from its keysym's character: none for control characters (Enter, Tab, Backspace, Delete).</summary>
         </member>
+        <member name="M:BlazorNative.Platform.Keysyms.TextOfKeysym(System.UInt32)">
+            <summary>The text a keysym types (<see cref="M:BlazorNative.Platform.Keysyms.TextOf(System.UInt32)"/> of its character, through libxkbcommon).</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Libc">
+            <summary>The libc calls the Linux platforms (Wayland, X11) make: their waits, a keymap's memory, a wake-up eventfd.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.XkbCommon">
+            <summary>libxkbcommon, which both Linux platforms load: Wayland for its keymaps and compose tables, X11 for keysyms' text.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.XkbCommon.Requirement(System.String,BlazorNative.Platform.LinuxPackages.Family)">
+            <summary>The startup check's line for the library: it is needed for what <paramref name="purpose"/> says.</summary>
+        </member>
         <member name="T:BlazorNative.Platform.TouchSettings">
             <summary>
             The system's touch figures, in the window's pixels: how far a finger moves before a touch scrolls, how long it rests
@@ -143,8 +155,9 @@
         </member>
         <member name="T:BlazorNative.Platform.IUiInputSink">
             <summary>
-            Input as a platform delivers it during <see cref="M:BlazorNative.Platform.UiPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/>, on the UI thread, in the window's pixels (the
-            screen's on os.net). Buttons are numbered as the DOM numbers them: 0 primary, 1 middle, 2 secondary, 3 back, 4 forward.
+            Input as a platform delivers it during <see cref="M:BlazorNative.Platform.UiPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/>, on the UI thread, in the window's device px (the
+            screen's on os.net; <see cref="P:BlazorNative.Platform.UiPlatform.DeviceScale"/>). Buttons are numbered as the DOM numbers them: 0 primary, 1
+            middle, 2 secondary, 3 back, 4 forward.
             </summary>
         </member>
         <member name="M:BlazorNative.Platform.IUiInputSink.Taken(System.Int64)">
@@ -173,23 +186,95 @@
         </member>
         <member name="M:BlazorNative.Platform.IUiInputSink.Key(BlazorNative.UiKey,BlazorNative.UiModifiers,System.Int32,System.Boolean)">
             <summary>A key went down (or repeats) or up; <paramref name="text"/> is the UTF-32 character it types without Control's mapping, 0 for none.</summary>
+            <remarks>
+            Every key the system gives the app is delivered, down and up: one that has no name and types nothing (Shift, F1) as
+            <see cref="F:BlazorNative.UiKey.Other"/> with text 0. Keys the system keeps (Android's Back and volume) are not delivered.
+            </remarks>
         </member>
         <member name="T:BlazorNative.Platform.UiPlatform">
             <summary>
             The platform an app's UI is shown on (Cross-Platform-Plan.md §4): the surface it presents to, the window's size, a
             timed wait that delivers input, the cursor and the stop request. One per process, used on the UI thread only. The UI
-            host chooses it at startup, by name: os.net, else Windows, else Wayland. Each lives in an assembly of its own, so an
-            image carries only its own; os.net's (BlazorNative.Platform.OsNet) ships with os.net, the only one that knows os.net.
+            host chooses it at startup, by name: os.net, else Windows, else Android, else a Wayland session, else an X server.
+            Each lives in an assembly of its own, so an image carries only its own; os.net's (BlazorNative.Platform.OsNet) ships
+            with os.net, the only one that knows os.net.
             </summary>
+            <remarks>Sizes, points and rectangles crossing the seam are device px; only <see cref="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)"/>'s size is CSS px.</remarks>
         </member>
         <member name="F:BlazorNative.Platform.UiPlatform.OsNetSystemData">
             <summary>The AppContext data os.net sets for every app (its kernel's AppContext): present only there.</summary>
         </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.OnOsNet">
+            <summary>Whether this process runs on os.net (<see cref="F:BlazorNative.Platform.UiPlatform.OsNetSystemData"/>).</summary>
+        </member>
         <member name="P:BlazorNative.Platform.UiPlatform.Size">
-            <summary>The window's size in pixels; ignored for a surface sized by itself (<see cref="P:BlazorNative.Vulkan.UiSurface.SizedBySurface"/>).</summary>
+            <summary>The window's size in device px; ignored for a surface sized by itself (<see cref="P:BlazorNative.Vulkan.UiSurface.SizedBySurface"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.DeviceScale">
+            <summary>
+            The device pixel ratio: device px per CSS px, which are the system's logical px (HiDPI-Plan.md §4). <see cref="P:BlazorNative.Platform.UiPlatform.Size"/>,
+            input and what the window frame sends are in device px, and the platform converts its own protocol's units. 1 on a
+            platform not taught a ratio, whose pixels are then both. It may change while the window is open (another output).
+            </summary>
+            <remarks>
+            On a <see cref="P:BlazorNative.Platform.UiPlatform.Display"/> (a surface sized by itself) it is by default <see cref="F:BlazorNative.Platform.UiPlatform.RatioVariable"/>'s, else the one
+            the display's physical size suggests (<see cref="P:BlazorNative.Vulkan.UiDisplay.Ratio"/>); a platform whose system has a setting of its
+            own overrides it. A display's px are device px, so nothing at the seam converts there.
+            </remarks>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.Display">
+            <summary>
+            The display a surface sized by itself shows on (VK_KHR_display: what it reports, the mode chosen); null for a window.
+            The host sets it when the screen is open, before the first frame.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.DisplayScale(BlazorNative.Vulkan.UiDisplay,System.Nullable{System.Single})">
+            <summary>The ratio on <paramref name="display"/>: <paramref name="forced"/> if any, else the display's own; 1 without a display.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.UiPlatform.RatioVariable">
+            <summary>The variable that forces the device pixel ratio (<see cref="P:BlazorNative.Platform.UiPlatform.ForcedRatio"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.ForcedRatio">
+            <summary>
+            The ratio <see cref="F:BlazorNative.Platform.UiPlatform.RatioVariable"/> forces, in place of the system's, on a platform that knows one (HiDPI-Plan.md §7);
+            null when it is unset or not a number in (0, 8].
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.Preferences">
+            <summary>
+            What pages' user-preference media features see by default (Mirror-Plan.md N3): the system's colour scheme, motion
+            and contrast settings. The host reads it before each frame, so a platform that follows a setting live returns its
+            new value; it must not allocate. By default the variables' (<see cref="M:BlazorNative.Platform.UiPlatform.ForcedPreferences(System.Func{System.String,System.String})"/>, read once), else
+            light, no motion preference, no contrast preference.
+            </summary>
+            <remarks>No platform reads the system's own setting yet (Tech-Debt W34).</remarks>
+        </member>
+        <member name="F:BlazorNative.Platform.UiPlatform.ColorSchemeVariable">
+            <summary>The variables that force the preferences (<see cref="M:BlazorNative.Platform.UiPlatform.ForcedPreferences(System.Func{System.String,System.String})"/>).</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.UiPlatform.ReducedMotionVariable">
+            <summary>The variables that force the preferences (<see cref="M:BlazorNative.Platform.UiPlatform.ForcedPreferences(System.Func{System.String,System.String})"/>).</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.UiPlatform.ContrastVariable">
+            <summary>The variables that force the preferences (<see cref="M:BlazorNative.Platform.UiPlatform.ForcedPreferences(System.Func{System.String,System.String})"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.ForcedPreferences(System.Func{System.String,System.String})">
+            <summary>
+            The preferences the variables force, each as its media feature's keyword: <see cref="F:BlazorNative.Platform.UiPlatform.ColorSchemeVariable"/>
+            <c>light</c> or <c>dark</c>, <see cref="F:BlazorNative.Platform.UiPlatform.ReducedMotionVariable"/> <c>reduce</c> or <c>no-preference</c>,
+            <see cref="F:BlazorNative.Platform.UiPlatform.ContrastVariable"/> <c>more</c>, <c>less</c>, <c>custom</c> or <c>no-preference</c>; one unset or another
+            word leaves its default.
+            </summary>
         </member>
         <member name="P:BlazorNative.Platform.UiPlatform.PrefersMailbox">
             <summary>Whether to present without waiting for the display (MAILBOX), so a hidden window never blocks the UI thread.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.PacesFrames">
+            <summary>
+            Whether the platform paces frames by the display's own signal (<see cref="P:BlazorNative.Platform.UiPlatform.FrameWaitMilliseconds"/>,
+            <see cref="M:BlazorNative.Platform.UiPlatform.Presenting"/>, <see cref="M:BlazorNative.Platform.UiPlatform.Presented(System.Boolean)"/>: Wayland's frame callbacks). Else the host draws each frame once the
+            one before it is shown, where the device can (VK_KHR_present_wait, Tech-Debt S64), or leaves it to the swapchain.
+            </summary>
         </member>
         <member name="P:BlazorNative.Platform.UiPlatform.FrameWaitMilliseconds">
             <summary>
@@ -201,6 +286,13 @@
             <summary>
             The host is about to present a frame: a platform that paces by the display asks it here for its signal (Wayland's
             frame callback, which must be on the surface before the present commits it).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.PresentingBuffer(System.Int32,System.Int32)">
+            <summary>
+            The host is about to present a buffer of <paramref name="width"/> by <paramref name="height"/> device px, whatever the
+            pacing, before <see cref="M:BlazorNative.Platform.UiPlatform.Presenting"/>: a platform whose surface's scale is state committed with the buffer (Wayland's
+            viewport) sends it here, so it lands in the commit of the buffer it describes.
             </summary>
         </member>
         <member name="M:BlazorNative.Platform.UiPlatform.Presented(System.Boolean)">
@@ -225,7 +317,13 @@
             </summary>
         </member>
         <member name="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)">
-            <summary>Opens the platform's window for <paramref name="app"/> at about <paramref name="width"/> by <paramref name="height"/>; the reason it cannot, else null.</summary>
+            <summary>
+            Opens the platform's window for <paramref name="app"/> at about <paramref name="width"/> by <paramref name="height"/>
+            CSS px (the system's logical px, before <see cref="P:BlazorNative.Platform.UiPlatform.DeviceScale"/>); the reason it cannot, else null.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.OpenFix(System.String)">
+            <summary>How to fix the reason <see cref="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)"/> gave, asked before the platform is disposed; null when the platform names none.</summary>
         </member>
         <member name="M:BlazorNative.Platform.UiPlatform.Check">
             <summary>What the platform needs from the machine before <see cref="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)"/> (its libraries, a session), as found now.</summary>
@@ -278,6 +376,19 @@
         <member name="M:BlazorNative.Platform.UiPlatform.Close">
             <summary>The app is asked to stop, as by the window's close.</summary>
         </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.Wake">
+            <summary>
+            Ends the host's wait at once, or its next one, from any thread: work was queued for the UI thread (a component's
+            continuation, a view's batch, Mirror-Plan.md N6). Ends a <see cref="M:BlazorNative.Platform.UiPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/> in progress (<see cref="M:BlazorNative.Platform.UiPlatform.WakeWait"/>), and the
+            host's <see cref="M:BlazorNative.Platform.UiPlatform.Idle(System.Int32,System.Threading.CancellationToken)"/> on a platform with nothing to wait on.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.Idle(System.Int32,System.Threading.CancellationToken)">
+            <summary>
+            What the host waits on when <see cref="M:BlazorNative.Platform.UiPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/> has nothing to wait on (no input comes: the headless platform): up to
+            <paramref name="milliseconds"/>, until <paramref name="stopping"/> or <see cref="M:BlazorNative.Platform.UiPlatform.Wake"/>.
+            </summary>
+        </member>
         <member name="M:BlazorNative.Platform.UiPlatform.WakeWait">
             <summary>
             Ends a <see cref="M:BlazorNative.Platform.UiPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/> in progress at once; called from any thread (a signal's). Without it a stop is seen at the
@@ -301,21 +412,59 @@
         </member>
         <member name="T:BlazorNative.Platform.LinuxPackages">
             <summary>
-            The commands that install a Linux library or driver, for the distribution this runs on (by /etc/os-release); the
-            common distributions' package names where it is not one of them.
+            The commands that install a Linux library or driver, for the distribution this runs on (by its os-release, an ostree
+            boot, a Flatpak sandbox); the common distributions' package names where it is not one of them.
             </summary>
         </member>
+        <member name="F:BlazorNative.Platform.LinuxPackages.Family.FedoraAtomic">
+            <summary>Fedora's image-based editions booted from ostree (Silverblue, Kinoite, CoreOS): packages are layered with rpm-ostree.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.LinuxPackages.Family.Flatpak">
+            <summary>Inside a Flatpak sandbox: its runtime and its manifest's permissions decide, not a package manager.</summary>
+        </member>
         <member name="F:BlazorNative.Platform.LinuxPackages.s_packages">
-            <summary>What the startup checks ask for, by the package each family calls it.</summary>
+            <summary>What the startup checks ask for, by the package each family calls it, and by nixpkgs' attribute.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.LinuxPackages.FlatpakInfo">
+            <summary>Written by flatpak into every sandbox it starts.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.LinuxPackages.OstreeBooted">
+            <summary>Present on a system booted from an ostree deployment.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.LinuxPackages.ContainerMarkers">
+            <summary>A podman container's (toolbox, distrobox) and a Docker container's marker: there the container's package manager installs.</summary>
         </member>
         <member name="M:BlazorNative.Platform.LinuxPackages.FamilyOf(System.String)">
             <summary>The family of the distribution an os-release file describes, by its ID and ID_LIKE.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.LinuxPackages.FamilyOf(System.String,System.Func{System.String,System.Boolean})">
+            <summary>
+            The family of a machine with <paramref name="osRelease"/>, on which <paramref name="exists"/> tells which of the
+            marker files (<see cref="F:BlazorNative.Platform.LinuxPackages.FlatpakInfo"/>, <see cref="F:BlazorNative.Platform.LinuxPackages.OstreeBooted"/>, <see cref="F:BlazorNative.Platform.LinuxPackages.ContainerMarkers"/>) are there.
+            </summary>
+            <remarks>
+            A Flatpak's os-release is its runtime's, so the sandbox is looked for first. A container on an ostree host (a
+            toolbox) installs with its own package manager, so only the host is rpm-ostree's; another ostree system's package
+            manager does not install either, so it is unknown.
+            </remarks>
         </member>
         <member name="P:BlazorNative.Platform.LinuxPackages.Current">
             <summary>This machine's family; unknown off Linux.</summary>
         </member>
         <member name="M:BlazorNative.Platform.LinuxPackages.Install(System.String,BlazorNative.Platform.LinuxPackages.Family)">
             <summary>How to install <paramref name="what"/> (a key of the table) on <paramref name="family"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.LinuxPackages.Update(System.String,BlazorNative.Platform.LinuxPackages.Family)">
+            <summary>How to update <paramref name="what"/> (a key of the table) on <paramref name="family"/>, when the one there is too old.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.LinuxPackages.FlatpakSocket(System.String)">
+            <summary>How a Flatpak is given a display server's socket: <paramref name="socket"/> is wayland or x11.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.LinuxPackages.Library(System.String,System.String,System.String,System.String,BlazorNative.Platform.LinuxPackages.Family)">
+            <summary>
+            The startup check's line for the shared library <paramref name="file"/> (<paramref name="what"/>): met when it loads,
+            else missing, with <paramref name="purpose"/> (null for none) and the command that installs <paramref name="package"/>.
+            </summary>
         </member>
         <member name="M:BlazorNative.Platform.LinuxPackages.Loads(System.String)">
             <summary>Whether the shared library <paramref name="name"/> can be loaded.</summary>

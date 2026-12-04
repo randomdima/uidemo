@@ -4,6 +4,25 @@
         <name>BlazorNative.Platform.Win32</name>
     </assembly>
     <members>
+        <member name="T:BlazorNative.Platform.Win32.Win32KeyInput">
+            <summary>
+            Keys from Windows' key and character messages, as the seam delivers them (<see cref="M:BlazorNative.Platform.IUiInputSink.Key(BlazorNative.UiKey,BlazorNative.UiModifiers,System.Int32,System.Boolean)"/>): a key that
+            types a character is delivered with its <c>WM_CHAR</c> (<c>WM_SYSCHAR</c> with Alt), so it arrives with its text; a
+            named key, a Control shortcut and a key no character follows (Shift, F1, a dead key) at its <c>WM_KEYDOWN</c>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32KeyInput.KeyDown(System.UInt32,BlazorNative.UiModifiers,System.Boolean,BlazorNative.Platform.IUiInputSink,System.Int64)">
+            <summary>
+            <c>WM_KEYDOWN</c> or <c>WM_SYSKEYDOWN</c> of the virtual key <paramref name="vk"/>; <paramref name="characterFollows"/>:
+            its <c>WM_CHAR</c> or <c>WM_SYSCHAR</c> is queued after it (<c>TranslateMessage</c> posted one).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32KeyInput.Character(System.Char,BlazorNative.UiModifiers,BlazorNative.Platform.IUiInputSink,System.Int64)">
+            <summary><c>WM_CHAR</c> or <c>WM_SYSCHAR</c>: a UTF-16 unit, a surrogate pair's half kept until the other comes.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Win32.Win32KeyInput.KeyUp(System.UInt32,BlazorNative.UiModifiers,BlazorNative.Platform.IUiInputSink,System.Int64)">
+            <summary><c>WM_KEYUP</c> or <c>WM_SYSKEYUP</c>.</summary>
+        </member>
         <member name="T:BlazorNative.Platform.Win32.Win32Keys">
             <summary>What Windows' virtual keys and character messages mean to the engine (WinUser.h).</summary>
         </member>
@@ -45,8 +64,7 @@
             A Win32 window (Cross-Platform-Plan.md X2) whose <c>HWND</c> Vulkan presents to. The wait is
             <c>MsgWaitForMultipleObjectsEx</c> then the queued messages, dispatched to the window procedure on the UI thread; the
             procedure reaches the one platform of the process through a static. The process is per-monitor DPI aware, so one
-            pixel is a device pixel. Keys that type nothing are delivered on <c>WM_KEYDOWN</c>; the rest with their
-            <c>WM_CHAR</c>, so a key arrives with its text, as the engine takes it.
+            pixel is a device pixel. Keys come as <see cref="T:BlazorNative.Platform.Win32.Win32KeyInput"/> makes them of the key and character messages.
             </summary>
         </member>
     </members>

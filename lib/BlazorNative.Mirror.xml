@@ -1,0 +1,773 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.Mirror</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.Mirror.MirrorState">
+            <summary>Where a view's applier is in its life (Embedding-Requirements.md ER17).</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorState.Closed">
+            <summary>The host closed it (<see cref="M:BlazorNative.Mirror.MirrorApplier.Close(System.String)"/>), or cut it off.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorState.Ended">
+            <summary>The guest closed it, or its end of the channel closed without a word.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorTrouble">
+            <summary>What an applier reports to its host (<see cref="E:BlazorNative.Mirror.MirrorApplier.Trouble"/>).</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorTrouble.Flooding">
+            <summary>The guest's batches stay over <see cref="P:BlazorNative.Mirror.MirrorApplier.FloodBytes"/> for <see cref="P:BlazorNative.Mirror.MirrorApplier.FloodFrames"/> frames: the host may cut it off.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorTrouble.Hung">
+            <summary>An event has waited longer than <see cref="P:BlazorNative.Mirror.MirrorApplier.HangMilliseconds"/> for the guest's answer.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorTrouble.Ended">
+            <summary>The guest closed the view or ended (<see cref="P:BlazorNative.Mirror.MirrorApplier.EndReason"/>).</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorApplier">
+            <summary>
+            The host's side of a mirror (Mirror-Plan.md §4, N5; Embedding-Requirements.md ER12, ER13, ER16, ER17): a guest's
+            batches applied to a nested document the host owns, at the host's frame, whole and in order; the nested document's
+            events sent back as data where a guest element listens. The applier never calls guest code: it holds the guest's
+            node ids, mapped to its own nodes, and drops them with the view.
+            </summary>
+            <remarks>
+            <para>
+            Default actions happen here at once (typing, the caret, checking, focus, scrolling); the guest's answer comes a batch
+            later. Razor's declarative <c>:preventDefault</c> and <c>:stopPropagation</c> arrive as attributes
+            (<see cref="M:BlazorNative.Mirror.MirrorNames.Attribute(System.String,BlazorNative.UiEventType@)"/>) and act here as Blazor's event delegation does in a browser: from the target
+            out, an element's flag prevents the event's default, and its stop ends the walk. A guest value for a control the
+            person changed in an event the guest has not answered yet is dropped (the newer wins), and one that is applied keeps
+            the caret where it was in the text around the change.
+            </para>
+            <para>
+            Flow control (ER16): each <see cref="M:BlazorNative.Mirror.MirrorApplier.Apply"/> applies whole batches up to <see cref="P:BlazorNative.Mirror.MirrorApplier.MaxBytesPerFrame"/> (at least
+            one), so batches that come faster than frames are coalesced into one update and the rest wait; a guest whose
+            queue stays over <see cref="P:BlazorNative.Mirror.MirrorApplier.FloodBytes"/> is reported, and the host may <see cref="M:BlazorNative.Mirror.MirrorApplier.Close(System.String)"/> it. The view is made
+            with the first batch and follows its head's sheets as the guest changes them (<see cref="T:BlazorNative.DocumentSheets"/>).
+            </para>
+            <para>On the host's UI thread only.</para>
+            </remarks>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorApplier.NoResources">
+            <summary>A port that reaches nothing: a view without its guest's or the host's resources.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.#ctor(BlazorNative.Mirror.MirrorChannel,BlazorNative.Layout.ITextPort,BlazorNative.Diagnostics,BlazorNative.Images.IResourcePort,System.String,System.String)">
+            <param name="channel">The host's end of the view's channel.</param>
+            <param name="text">The host's text port: the nested document lays out with the host's fonts (Mirror-Plan.md N1), and its own <c>@font-face</c> faces.</param>
+            <param name="resources">
+            What the view's linked sheets, images and fonts are read through: its guest's static web assets and the host's own
+            (a theme sheet, Mirror-Plan.md N3; Embedding-Requirements.md ER18); none: only its style elements apply.
+            </param>
+            <param name="location">The view's URL, which its links resolve against (<c>/apps/{name}/</c>) until its guest says its base.</param>
+            <param name="url">Where the guest starts, if the host started it at a URL; else <paramref name="location"/>.</param>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Location">
+            <summary>The base the view's relative URLs resolve against: its guest's (<c>Location</c> records), else the one it was made with.</summary>
+        </member>
+        <member name="E:BlazorNative.Mirror.MirrorApplier.LocationChanged">
+            <summary>
+            Raised on the host's thread when the guest's base becomes <see cref="P:BlazorNative.Mirror.MirrorApplier.Location"/>, in its first batch, before the
+            view reads its sheets, images and faces: what serves the view's resources can follow the base there.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Url">
+            <summary>
+            Where the guest's navigation is, as it last said (a browser's frame's <c>contentWindow.location</c>); null before
+            it said. A guest navigating changes it; <see cref="M:BlazorNative.Mirror.MirrorApplier.Follow(System.String)"/> asks it to.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.HistoryIndex">
+            <summary>The entry of the guest's history <see cref="P:BlazorNative.Mirror.MirrorApplier.Url"/> is at, as its last <c>History</c> record said (a web mirror's, version 4); -1 before.</summary>
+        </member>
+        <member name="E:BlazorNative.Mirror.MirrorApplier.UrlChanged">
+            <summary>Raised on the host's thread after an <see cref="M:BlazorNative.Mirror.MirrorApplier.Apply"/> that changed <see cref="P:BlazorNative.Mirror.MirrorApplier.Url"/>.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Title">
+            <summary>The view's title: the text of its head's last <c>title</c> (Blazor's <c>PageTitle</c>), stripped and collapsed as HTML's <c>document.title</c>; null for none.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Icon">
+            <summary>The URL of the view's icon: its head's last <c>link</c> whose <c>rel</c> has <c>icon</c>, resolved against <see cref="P:BlazorNative.Mirror.MirrorApplier.Location"/>; null for none.</summary>
+        </member>
+        <member name="E:BlazorNative.Mirror.MirrorApplier.HeadChanged">
+            <summary>Raised on the host's thread after an <see cref="M:BlazorNative.Mirror.MirrorApplier.Apply"/> that changed <see cref="P:BlazorNative.Mirror.MirrorApplier.Title"/> or <see cref="P:BlazorNative.Mirror.MirrorApplier.Icon"/>.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Visible">
+            <summary>
+            Whether the host showed the view in its last update (a frame element it painted; not <c>display: none</c>, detached
+            or culled): the guest is told (Embedding-Requirements.md ER8), and its frame callbacks wait while it is not.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Document">
+            <summary>The nested document, built from the guest's batches; null once the view is closed or ended.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.View">
+            <summary>The nested document's view, made with the first batch; null before, and once closed.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Frame">
+            <summary>The frame element showing the view in the host, once a host frame has resolved to it.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Interaction">
+            <summary>The interaction driving the nested document: its frame's (<see cref="M:BlazorNative.DocumentFrames.InteractionOf(BlazorNative.Dom.Element)"/>), once shown.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.EndReason">
+            <summary>Why the guest ended the view, when it did.</summary>
+        </member>
+        <member name="E:BlazorNative.Mirror.MirrorApplier.Trouble">
+            <summary>Raised on the host's thread when the guest floods, hangs or ends; each once until it clears.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.MaxBytesPerFrame">
+            <summary>The batch bytes one <see cref="M:BlazorNative.Mirror.MirrorApplier.Apply"/> applies at most (whole batches; at least one).</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.FloodBytes">
+            <summary>Batch bytes waiting that, for <see cref="P:BlazorNative.Mirror.MirrorApplier.FloodFrames"/> applies in a row, report <see cref="F:BlazorNative.Mirror.MirrorTrouble.Flooding"/>.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.HangMilliseconds">
+            <summary>How long an event may wait for the guest's answer before <see cref="F:BlazorNative.Mirror.MirrorTrouble.Hung"/> is reported.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.Clock">
+            <summary>The time in milliseconds the hang test follows; tests drive their own.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.QueuedBatches">
+            <summary>Batches waiting, and their bytes.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.LastBatch">
+            <summary>The last batch applied (its sequence), and how many were.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.DroppedStates">
+            <summary>Guest control values and states dropped because the person's change was newer.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.EventsSent">
+            <summary>Events sent, and the last the guest answered.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.LastApplyMilliseconds">
+            <summary>What the last <see cref="M:BlazorNative.Mirror.MirrorApplier.Apply"/> that applied something took.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.WantsFrame">
+            <summary>
+            Something waits to be applied, a frame message to be sent or an image to be placed: the host should draw a frame.
+            A hidden view's guest waits for a frame without asking the host for one.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorApplier.KnownNodes">
+            <summary>The ids the applier maps, the document's own among them.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.NodeOf(System.Int32)">
+            <summary>The node the guest's <paramref name="id"/> names here; null for none.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.IdOf(BlazorNative.Dom.Element)">
+            <summary>The guest's id of <paramref name="element"/>; 0 for one the guest did not make.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Show(BlazorNative.Interaction,BlazorNative.Dom.Element)">
+            <summary>Shows the view in <paramref name="frame"/>, an element of the document <paramref name="host"/> drives (what <see cref="T:BlazorNative.Mirror.MirrorViews"/> does when a frame resolves to it).</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Apply">
+            <summary>
+            At the host's frame, before its update: takes what the guest sent and applies whole batches, in order, up to
+            <see cref="P:BlazorNative.Mirror.MirrorApplier.MaxBytesPerFrame"/>; reports a flooding, hung or ended guest. Whether the nested document changed.
+            </summary>
+            <exception cref="T:BlazorNative.Mirror.MirrorFormatException">A batch of another encoding version, or malformed: the view is closed first.</exception>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.ReadHead">
+            <summary><see cref="P:BlazorNative.Mirror.MirrorApplier.Title"/> and <see cref="P:BlazorNative.Mirror.MirrorApplier.Icon"/> from the head as it is now; whether either changed.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Newer(System.Int32)">
+            <summary>The person changed the control in an event the guest has not answered yet: its value here is newer than the guest's.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.MarkEvents">
+            <summary>
+            From now on the nested document carries what its elements listen to as attributes too, one per mark (<c>on…</c>,
+            <c>__internal_preventDefault_on…</c>, <c>__internal_stopPropagation_on…</c>, the pointer's names for the mouse's),
+            the marks held so far written at once: for a web mirror of the view, whose viewers send only what the document
+            listens to (Web-Mirror-Plan.md WM5). Before, the marks are the applier's alone.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.SetKeepingCaret(BlazorNative.Dom.FormControl,System.String)">
+            <summary>
+            A text control's value from the guest with the caret and selection kept in the text around the change: positions
+            before the change stay, those after it move with the text after it, those inside go to its end.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.MakeView">
+            <summary>
+            The nested document's view, made once the first batch has given it its head: its sheets followed as the guest
+            changes them (<see cref="T:BlazorNative.DocumentSheets"/>), linked ones read through the host's port relative to the view's location.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Listen">
+            <summary>Listens, capturing at the nested document's root, to every event the engine raises.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.OnEvent(BlazorNative.Dom.UiEventArgs)">
+            <summary>
+            Blazor's event delegation, the host's half: from the target out (the target alone for an event that does not
+            bubble), each guest element's flags prevent the default or end the walk; if any element on the walk listens, the
+            event goes to the guest, with its target's control state. A control's input and change always go, so the guest's
+            control holds what the person typed or chose even where nothing listens (a <c>@bind</c> on change, between changes).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Follow(System.String)">
+            <summary>
+            The host's frame now names <paramref name="source"/> (its <c>src</c>, under the view), resolved against
+            <see cref="P:BlazorNative.Mirror.MirrorApplier.Location"/>: unless the guest is there (or, before it said where it is, starts there), it is asked to
+            navigate (<see cref="F:BlazorNative.Mirror.MirrorMessage.Navigate"/>), as a frame's document follows its source.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Shown">
+            <summary>
+            After the host's update: the guest's calls that need the nested document laid out (focus, blur, scrolling into
+            view) are made, and the guest is told a frame was shown (its frame callbacks wait for it) with the viewport and
+            the rects it asked for (ER14), when a batch was applied, it asked for a frame, or what it measures moved. Nothing
+            when nothing changed. A view the host did not paint is hidden (ER8): the guest is told once, and hears of frames
+            again when it is shown.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.IsPainted">
+            <summary>Whether the host's last update painted the frame element showing the view.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorApplier.Close(System.String)">
+            <summary>
+            Closes the view from the host's side: the guest is told, the channel closes, and the nested document, its view and
+            the ids are dropped; the frame shows nothing from its next update. The host's other elements and focus are kept,
+            but a focus inside the view, which leaves with it.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorChannel">
+            <summary>
+            One end of a mirror's transport within one process (Mirror-Plan.md N5, Embedding-Requirements.md ER19): messages
+            cross as copies of their bytes through the BCL's queues, so the two ends may live in different load contexts and
+            hold nothing of each other's types.
+            </summary>
+            <remarks>
+            An empty message marks its sender's end closed (<see cref="M:BlazorNative.Mirror.MirrorChannel.Close"/>; a guest's runner closes for a guest that ended
+            without a word): the receiver sees <see cref="P:BlazorNative.Mirror.MirrorChannel.PeerClosed"/> once it has read what came before. Each end is used
+            from one thread; the two ends may be on two.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorChannel.#ctor(System.Collections.Concurrent.ConcurrentQueue{System.Byte[]},System.Collections.Concurrent.ConcurrentQueue{System.Byte[]},System.Threading.ManualResetEventSlim,System.Threading.ManualResetEventSlim)">
+            <summary>An end over the BCL objects another end's <see cref="!:Parts"/> gave: the way across a load context.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorChannel.CreatePair">
+            <summary>Two connected ends.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorChannel.PeerParts">
+            <summary>The other end's parts, for an end made in another load context (<see cref="M:BlazorNative.Mirror.MirrorChannel.#ctor(System.Collections.Concurrent.ConcurrentQueue{System.Byte[]},System.Collections.Concurrent.ConcurrentQueue{System.Byte[]},System.Threading.ManualResetEventSlim,System.Threading.ManualResetEventSlim)"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorChannel.Sent">
+            <summary>Messages and bytes sent and received by this end.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorChannel.Closed">
+            <summary>This end was closed: it sends nothing more.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorChannel.PeerClosed">
+            <summary>The other end closed, and everything it sent before has been received.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorChannel.Send(System.ReadOnlySpan{System.Byte})">
+            <summary>Sends a copy of <paramref name="message"/>; nothing once closed.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorChannel.TryReceive(System.Byte[]@)">
+            <summary>The next message received, if any.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorChannel.Wait(System.Int32)">
+            <summary>
+            Waits up to <paramref name="milliseconds"/> (<see cref="F:System.Threading.Timeout.Infinite"/>: until something comes) for a message,
+            the peer's close or a <see cref="M:BlazorNative.Mirror.MirrorChannel.Wake"/>; whether one may have come.
+            </summary>
+            <remarks>
+            A wake that lands as the wait ends may be reset with it, so whatever it announced must be queued before it is
+            raised: the caller then handles its queues after the wait, and finds it there.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorChannel.Wake">
+            <summary>Ends this end's <see cref="M:BlazorNative.Mirror.MirrorChannel.Wait(System.Int32)"/> at once, or the next one; from any thread (work queued for its loop by another).</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorChannel.OnArrival(System.Action)">
+            <summary>
+            Calls <paramref name="arrived"/> on a pool thread each time a message or the peer's close arrives at this end, until
+            the returned registration is disposed: how a host's loop, which waits on its platform and not on this end, is
+            woken for a guest's batch (Mirror-Plan.md N6). The end's <see cref="M:BlazorNative.Mirror.MirrorChannel.Wait(System.Int32)"/> is not to be used meanwhile.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorChannel.Close">
+            <summary>Closes this end: the peer sees <see cref="P:BlazorNative.Mirror.MirrorChannel.PeerClosed"/> after what was sent before.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorMessage">
+            <summary>What a mirror message carries: its header's kind (<see cref="T:BlazorNative.Mirror.MirrorEncoding"/>).</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorMessage.Batch">
+            <summary>Guest to host: the guest document's changes since the last batch, one settled state, and its calls for the host.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorMessage.Events">
+            <summary>Host to guest: events the nested document dispatched where the guest listens, with their targets' control state.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorMessage.Frame">
+            <summary>Host to guest: a frame was shown with the batches applied so far; the viewport and the rects the guest asked for.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorMessage.Close">
+            <summary>Either way: the view is closed, with a reason.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorMessage.Navigate">
+            <summary>
+            Host to guest, since version 3: the frame's source changed to a URL under the view; the guest navigates there.
+            A browser viewer of a window's document sends it for its Back and Forward (Web-Mirror-Plan.md WM3).
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorOp">
+            <summary>A record's operation within a message; its fields follow in the order the encoding's summary gives.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorEncoding">
+            <summary>
+            The mirror's encoding (Mirror-Plan.md §4, N5; Embedding-Requirements.md ER11): plain bytes that name no engine type,
+            so a runtime's contracts carry them between apps or through a copying proxy. Versioned with a range: a reader takes
+            the versions from <see cref="F:BlazorNative.Mirror.MirrorEncoding.OldestRead"/> to <see cref="F:BlazorNative.Mirror.MirrorEncoding.NewestRead"/> and refuses others with
+            <see cref="T:BlazorNative.Mirror.MirrorFormatException"/>.
+            </summary>
+            <remarks>
+            <para>
+            A message is a header, then its kind's fields, then records. The header is 8 bytes: <c>BNMR</c> in ASCII, the
+            version as a little-endian 16-bit number, the kind (<see cref="T:BlazorNative.Mirror.MirrorMessage"/>), and a byte kept 0. Numbers are
+            unsigned LEB128 (signed ones zigzagged first); a string is its UTF-8 length plus one, then its bytes (0: null); a
+            float is IEEE single, little-endian. Each record starts with its operation's byte.
+            </para>
+            <para>
+            Batch: its sequence (1 for the first a guest sends), a flags byte (1: the guest wants a frame), then records. Nodes
+            are the guest's feed ids; names are defined in the batch that first uses them (<c>DefineName</c>: the string, the
+            next index from 0) and named by index after, for the life of the connection, so atoms cross as names. The feed's
+            records: <c>CreateElement</c> id name, <c>CreateText</c> and <c>CreateComment</c> id text, <c>Insert</c> id parent
+            before (0: at the end), <c>Remove</c> id, <c>SetAttribute</c> id name value, <c>RemoveAttribute</c> id name,
+            <c>SetText</c> id text, <c>SetValue</c> id value, <c>Check</c> and <c>Uncheck</c> id, <c>Select</c> id anchor
+            focus, <c>ChooseOption</c> id option, <c>Release</c> id. Then the guest's own: <c>Acknowledge</c> event (the
+            records after it answer that event), <c>Focus</c> id preventScroll, <c>Blur</c> id, <c>ScrollIntoView</c> id
+            alignToTop, <c>Measure</c> id, since version 3 <c>Location</c> url base (where the guest's navigation is, and the
+            base its relative URLs resolve against: its host page's <c>base</c>, within the view), and since version 4
+            <c>History</c> index (the entry of the guest's history that <c>Location</c> is at, from 0; after a <c>Location</c>,
+            written by the web mirror for a browser viewer's history to follow, Web-Mirror-Plan.md WM4).
+            </para>
+            <para>
+            Events: the last batch sequence the host applied, then <c>Event</c> records: its sequence, the target's id, the DOM
+            event type (<c>click</c>), x and y (CSS px, floats), the button (signed), the DOM key name (<c>Enter</c>; empty for
+            another), the character typed, modifiers (1 Shift, 2 Control, 4 Alt, 8 Meta), the wheel's notches x and y (signed),
+            touch (a byte), and the target's control state: a byte, 0 none, 1 text (value, anchor, focus), 2 checkable (a byte;
+            on a <c>details</c> or <c>dialog</c>, whether it is open: a browser's own toggle, Web-Mirror-Plan.md WM2), 3 select
+            (the chosen option's id, 0 for none). Frame: the last batch sequence applied, the viewport's width and
+            height (CSS px, floats); since version 2 the device pixel ratio (a float) and a flags byte (1: the view is shown,
+            Embedding-Requirements.md ER8); then <c>Rect</c> records: id, x, y, width, height. Close: the reason. Navigate: the
+            absolute URL.
+            </para>
+            <para>
+            Version 1 (Mirror-Plan.md N5) had no ratio and flags: read, its view is shown at ratio 1. Version 2 (N6) had no
+            <c>Location</c> record and no Navigate message. Version 3 (Web-Mirror-Plan.md WM1) had no <c>History</c> record.
+            </para>
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorEncoding.Version">
+            <summary>The version this side writes.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorEncoding.OldestRead">
+            <summary>The versions this side reads.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorEncoding.NewestRead">
+            <summary>The versions this side reads.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorEncoding.Close(System.String)">
+            <summary>A close message with <paramref name="reason"/>: the view, or a viewer's connection, is over.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorEncoding.IsEventAttribute(System.String)">
+            <summary>
+            Whether an attribute of that name says what its element listens to (<c>onclick</c>,
+            <c>__internal_preventDefault_onclick</c>): data for the applier, never an attribute on its side.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorEncoding.KindOf(System.ReadOnlySpan{System.Byte})">
+            <summary>The kind of <paramref name="message"/>, its header checked.</summary>
+            <exception cref="T:BlazorNative.Mirror.MirrorFormatException">Not a mirror message, or of a version outside the range read here.</exception>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorFormatException">
+            <summary>A mirror message that cannot be read: another encoding's version, or bytes that do not follow the encoding.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFormatException.#ctor(System.String)">
+            <summary>A mirror message that cannot be read: another encoding's version, or bytes that do not follow the encoding.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorWriter">
+            <summary>Writes one message at a time into a buffer kept between messages, so writing allocates only as it grows.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorWriter.Message">
+            <summary>The message written so far.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorWriter.Clear">
+            <summary>Starts again with nothing written, no header: a message's records written once and sent after several headers.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorWriter.Patch(System.Int32,System.Byte)">
+            <summary>Overwrites a byte written before (a header's flags, known only at the end).</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorReader">
+            <summary>Reads one message's fields and records in order; past its end, or on a malformed number, throws <see cref="T:BlazorNative.Mirror.MirrorFormatException"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorReader.#ctor(System.ReadOnlySpan{System.Byte},BlazorNative.Mirror.MirrorMessage@)">
+            <summary>A reader after <paramref name="message"/>'s header, which is checked.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorReader.Version">
+            <summary>The message's encoding version, within the range read.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorReader.Utf8">
+            <summary>A string's UTF-8 bytes, without decoding; empty for null.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorEvent">
+            <summary>
+            One <c>Event</c> record of an events message (<see cref="T:BlazorNative.Mirror.MirrorEncoding"/>), as a guest or a fan-out takes it: the
+            target by id, the DOM's event, and the target's control state as the sender's default actions left it.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorEvent.Read(BlazorNative.Mirror.MirrorReader@)">
+            <summary>The record after its operation's byte.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorEvent.TakeState(BlazorNative.Dom.Element,BlazorNative.Dom.Element)">
+            <summary>
+            <paramref name="element"/>'s control takes the state the event carries, before its listeners run;
+            <paramref name="option"/> is the chosen option's element, null when its id is stale. Whether the event carried state.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorEvent.Openable(BlazorNative.Dom.Element)">
+            <summary>A <c>details</c> or <c>dialog</c>, whose state 2 is its <c>open</c> attribute: a viewer's browser opens and closes them itself (Web-Mirror-Plan.md WM2).</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorFanOut">
+            <summary>
+            One document's changes mirrored to many viewers (Web-Mirror-Plan.md WM1): the document's one
+            <see cref="T:BlazorNative.Dom.MutationFeed"/>, taken once per settled state and encoded once, its batch sent to every viewer; a viewer
+            that joins gets the document as it stands as its first batch. The document is the source of truth; viewers hold
+            copies.
+            </summary>
+            <remarks>
+            <para>
+            Each viewer is a connection of <see cref="T:BlazorNative.Mirror.MirrorEncoding"/>'s own: batches numbered from 1, and the names it uses
+            defined in its stream before they are used. The names table is shared, so a batch's records are the same bytes for
+            every viewer in step; a viewer's message is its header, the names it has not been sent yet, then those records.
+            </para>
+            <para>
+            Off with no viewer: the feed is subscribed when the first viewer joins and disposed when the last leaves, so the
+            document's mutation points then cost what they cost without a mirror, and <see cref="M:BlazorNative.Mirror.MirrorFanOut.Flush"/> returns at once.
+            </para>
+            <para>On the document's thread only. A viewer's sink is called on it, and must not block.</para>
+            </remarks>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorFanOut.Viewers">
+            <summary>The viewers, those waiting for their first batch included.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorFanOut.Subscribed">
+            <summary>Whether the document's feed is on: from the first viewer's join to the last one's leaving.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorFanOut.EncodesPerViewer">
+            <summary>
+            Each viewer encodes its own batches with its own names, in place of one encoding for all: kept to measure the
+            choice (Web-Mirror-Plan.md §9, WM1). Set before the first viewer joins.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.Add(System.Action{System.Byte[]})">
+            <summary>
+            A viewer, whose messages go to <paramref name="send"/>, each a whole mirror message of its own (the sink may keep
+            it); its first, at the next <see cref="M:BlazorNative.Mirror.MirrorFanOut.Flush"/>, describes the document as it stands then.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.Remove(BlazorNative.Mirror.MirrorViewer)">
+            <summary>The viewer gets nothing more; with the last one gone the feed is off.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.SetLocation(System.String,System.String,System.Int32,System.Boolean)">
+            <summary>
+            Where the document's app is, and the base its relative URLs resolve against: sent with the next batch when either
+            changed, and in every first batch. <paramref name="historyIndex"/>: the entry of the app's history it is at (-1
+            for an app that does not say), sent with it as a <c>History</c> record, so a viewer's history replaces where the
+            app's replaced and steps where it stepped (Web-Mirror-Plan.md WM4). <paramref name="settled"/>: false while a
+            navigation is under way (a handler awaiting), which holds back the answer owed to a viewer's Navigate, so the
+            viewer is not told the old URL first.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.Focus(BlazorNative.Dom.Element,System.Boolean)">
+            <summary>
+            The app asked to focus <paramref name="element"/> (Blazor's <c>FocusAsync</c>, <c>FocusOnNavigate</c>): every viewer
+            is asked too, with the next batch, after its records (Web-Mirror-Plan.md §4, WM2). Nothing with no viewer, or for an
+            element out of the document by then.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.ScrollIntoView(BlazorNative.Dom.Element,System.Boolean)">
+            <summary>The app scrolled <paramref name="element"/> into view: its top at the top (<paramref name="alignToTop"/>), else by the least scroll.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.Flush">
+            <summary>
+            At a settled point (after a render, on the document's thread): what changed since the last flush, as one batch to
+            every viewer in step, and to each viewer that joined since, the document as it stands. Nothing is sent to a
+            viewer when nothing changed for it.
+            </summary>
+        </member>
+        <member name="E:BlazorNative.Mirror.MirrorFanOut.NavigationRequested">
+            <summary>
+            A viewer's Navigate message, its URL (Web-Mirror-Plan.md WM3: its Back or Forward): raised in
+            <see cref="M:BlazorNative.Mirror.MirrorFanOut.Receive(BlazorNative.Mirror.MirrorViewer,System.ReadOnlySpan{System.Byte})"/>, for the app to go there. That viewer's next batch says where the app is, though it did not move.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.Receive(BlazorNative.Mirror.MirrorViewer,System.ReadOnlySpan{System.Byte})">
+            <summary>
+            A viewer's message (Web-Mirror-Plan.md WM3). Events: each dispatched on its target in the document as a native
+            one's listeners see it, the target's control state taken first; what came before each is flushed to every viewer
+            first, so the viewer learns where the answer to its event starts. An event whose target was released after the
+            last batch the viewer had applied is dropped; one of a type the engine does not raise (a details' <c>toggle</c>)
+            only sets its target's state (WM2). The browser has done the
+            event's default actions (typing, checking, choosing, a label's click on its control) and they arrive as control
+            state; what is the app's, a link's following, its listeners do. Navigate: <see cref="E:BlazorNative.Mirror.MirrorFanOut.NavigationRequested"/>. The
+            events and navigations handled.
+            </summary>
+            <exception cref="T:BlazorNative.Mirror.MirrorFormatException">Neither events nor a navigation, or malformed.</exception>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.Send(BlazorNative.Mirror.MirrorViewer,BlazorNative.Mirror.MirrorNameTable,System.Int32,System.Boolean)">
+            <summary>
+            The viewer's message: its batch header, the names of <paramref name="names"/> it lacks below <paramref name="defined"/>
+            (those the records define themselves come after), then the records; where the app is, when owed and the records
+            do not say it (<paramref name="location"/>).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorFanOut.Dispose">
+            <summary>Every viewer dropped, the feed off.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorViewer">
+            <summary>One viewer of a <see cref="T:BlazorNative.Mirror.MirrorFanOut"/>: a connection with its own batch numbers and names.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViewer.Names">
+            <summary>Its own names, when the fan-out encodes per viewer; null when it shares the fan-out's.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViewer.NamesKnown">
+            <summary>How many of the names it uses it has been sent.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViewer.Answered">
+            <summary>Its last event handled and not yet acknowledged; 0 for none.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViewer.LocationOwed">
+            <summary>It asked to navigate: its next batch says where the app is, whether it moved or not.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorViewer._epochs">
+            <summary>
+            Its last batches' epochs, the fan-out's flush that sent each, against which a release is newer or not; the oldest
+            dropped past twice <see cref="F:BlazorNative.Mirror.MirrorViewer.EpochsKept"/>, so a long connection holds a bounded list.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorViewer.EpochsKept">
+            <summary>How many batches back a viewer's event may say it had applied and still be dispatched; older is stale.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorViewer.TryEpochOf(System.Int32,System.Int32@)">
+            <summary>The flush that sent its batch <paramref name="sequence"/>; false for one not sent, or no longer kept.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViewer.EpochsHeld">
+            <summary>The batch epochs it holds now (for tests).</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViewer.Batches">
+            <summary>The batches sent to it: the last one's sequence.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViewer.Bytes">
+            <summary>The bytes sent to it.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorGuest">
+            <summary>
+            The guest's side of a mirror (Mirror-Plan.md §3.2 C, N5; Embedding-Requirements.md ER11–ER14): its private
+            document's changes sent as one batch per settled state (<see cref="M:BlazorNative.Mirror.MirrorGuest.Flush(System.Boolean)"/>), and the host's events dispatched on
+            the guest's own elements (<see cref="M:BlazorNative.Mirror.MirrorGuest.Receive"/>), so its handlers run as they would in a window.
+            </summary>
+            <remarks>
+            <para>
+            Nodes cross by the document's <see cref="T:BlazorNative.Dom.MutationFeed"/> ids. An event names its target by the id the host knew,
+            tagged with the last batch the host had applied: one whose id was released in a later batch is stale and dropped
+            (<see cref="P:BlazorNative.Mirror.MirrorGuest.StaleEvents"/>), as the guest removed that node before the host saw it go.
+            </para>
+            <para>
+            An event carries its target's control state as the host's default actions left it (typed text and caret, a box
+            checked, an option chosen), which the guest's control takes before its listeners run. The records that sets off are
+            the host's own change coming back and are not sent; the batch marks where the guest's answer to each event starts
+            (<c>Acknowledge</c>), so the host keeps a value the person changed after the event the guest answered (ER12's
+            newer-wins rule).
+            </para>
+            <para>
+            What needs layout goes to the host as calls in the batch, after the records that make their elements: focus, blur,
+            scrolling into view, and measuring (ER14). Measurements come back with the host's frames and are a frame late: the
+            first ask for an element's rect answers nothing and asks the host to send it from then on.
+            </para>
+            <para>On the guest's thread only, between renders.</para>
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.#ctor(BlazorNative.Dom.Document,BlazorNative.Mirror.MirrorChannel)">
+            <summary>Starts mirroring <paramref name="document"/> over <paramref name="channel"/>: the first batch describes it as it is.</summary>
+            <exception cref="T:System.InvalidOperationException">The document has a feed already.</exception>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.ListenToEverything(BlazorNative.Dom.Element)">
+            <summary>
+            Marks <paramref name="element"/> as listening to every event the engine raises, by the <c>on…</c> attributes the
+            host reads (Blazor's event attributes), so the host sends each one back: for a document whose listeners are added
+            in code, which no attribute names (an app on the DOM API). Every pointer move then crosses.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorGuest.Batches">
+            <summary>The batches sent.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorGuest.Events">
+            <summary>Events received, and those dropped for naming a node the guest had removed before the host saw it go.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorGuest.FrameShown">
+            <summary>The host showed a frame since the last <see cref="M:BlazorNative.Mirror.MirrorGuest.TakeFrameShown"/> (what a guest's frame callbacks wait for).</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorGuest.ViewportWidth">
+            <summary>The host's viewport for the view, in CSS px, as of its last frame; 0 before the first.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorGuest.Closed">
+            <summary>The host closed the view (or its end of the channel); the guest should end.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorGuest.CloseReason">
+            <summary>Why the host closed it, if it said.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.TakeFrameShown">
+            <summary>Whether a frame was shown since the last call, and forgets it.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.Focus(BlazorNative.Dom.Element,System.Boolean)">
+            <summary>Asks the host to focus <paramref name="element"/>, as the DOM's <c>focus()</c>, once the batch that brings it is applied.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.TryGetBoundingClientRect(BlazorNative.Dom.Element,System.Single@,System.Single@,System.Single@,System.Single@)">
+            <summary>
+            The element's bounding client rect in CSS px as of the host's last frame (ER14: a frame late); false, and asked
+            for from then on, before the host has measured it.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.SetLocation(System.String,System.String)">
+            <summary>
+            Where the guest's navigation is, and the base its relative URLs resolve against: sent with the next batch when
+            either changed, so the host sees where the view is (<c>MirrorApplier.Url</c>) and resolves the view's resources
+            as the guest does.
+            </summary>
+        </member>
+        <member name="E:BlazorNative.Mirror.MirrorGuest.NavigationRequested">
+            <summary>
+            Raised in <see cref="M:BlazorNative.Mirror.MirrorGuest.Receive"/> when the host's frame now names another URL under the view (its <c>src</c>
+            changed): the guest is to navigate there, as a frame's document follows its source.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.Flush(System.Boolean)">
+            <summary>
+            Sends what changed since the last batch, as one batch, with the calls made since; with <paramref name="wantsFrame"/>,
+            asks the host for a frame (a guest's frame callbacks wait) even when nothing changed. Call at a settled point,
+            after a render. Whether a batch was sent.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.Receive">
+            <summary>
+            Handles every message the host sent: events dispatched on the guest's elements (their handlers render, and the
+            renders' changes go into the next batch), frames' measurements, a close. The number of messages handled.
+            </summary>
+            <exception cref="T:BlazorNative.Mirror.MirrorFormatException">A message of another encoding version, or malformed.</exception>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorGuest.Visible">
+            <summary>The host shows the view, as of its last frame message (Embedding-Requirements.md ER8); true before the first.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorGuest.DeviceScale">
+            <summary>The device pixel ratio the host draws the view at, as of its last frame message; 1 before the first.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.Close(System.String)">
+            <summary>
+            Ends the view from the guest's side, as a window's close (<paramref name="reason"/> for the host): what changed
+            since the last batch is sent first, then the close, and the mirror stops (<see cref="M:BlazorNative.Mirror.MirrorGuest.Dispose"/>).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorGuest.Dispose">
+            <summary>Stops mirroring: the feed ends, the host is told the guest closed the view unless it closed it, and the channel closes.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorNames">
+            <summary>
+            The DOM's names the encoding uses for the engine's events, keys and modifiers, so that bytes name no engine type
+            (Mirror-Plan.md N5), and the attributes by which a guest's element says what it listens to.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorNames.Events">
+            <summary>By <see cref="T:BlazorNative.UiEventType"/>: its DOM event type.</summary>
+        </member>
+        <member name="F:BlazorNative.Mirror.MirrorNames.Keys">
+            <summary>By <see cref="T:BlazorNative.UiKey"/>: its DOM key name; empty for <see cref="F:BlazorNative.UiKey.Other"/>, whose character the event carries.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorNames.Event(System.ReadOnlySpan{System.Byte},BlazorNative.UiEventType@)">
+            <summary>The event type named; false for one the engine does not raise.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorNames.Attribute(System.String,BlazorNative.UiEventType@)">
+            <summary>
+            What a guest element's attribute says of its events, as Razor's attribute frames name them: <c>on{event}</c> (a
+            handler), <c>__internal_preventDefault_on{event}</c> and <c>__internal_stopPropagation_on{event}</c>. A renderer
+            that mirrors writes them as attributes (<c>DomRenderer.MarksEvents</c>); the applier keeps them as the element's
+            event masks and never sets them on the nested element. The <c>mouse</c> names are the pointer events, as the
+            engine raises one event for both.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.EventAttribute">
+            <summary>What an attribute of a guest element says of its events (<see cref="M:BlazorNative.Mirror.MirrorNames.Attribute(System.String,BlazorNative.UiEventType@)"/>).</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorNameTable">
+            <summary>
+            The names a connection has defined (<see cref="T:BlazorNative.Mirror.MirrorEncoding"/>: <c>DefineName</c>, the next index from 0), by the
+            document's atom: a name is defined in the message that first uses it, and named by index after.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorNameTable.#ctor(BlazorNative.AtomTable)">
+            <summary>
+            The names a connection has defined (<see cref="T:BlazorNative.Mirror.MirrorEncoding"/>: <c>DefineName</c>, the next index from 0), by the
+            document's atom: a name is defined in the message that first uses it, and named by index after.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorNameTable.Count">
+            <summary>The names defined so far: indices 0 to Count - 1.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorNameTable.Index(BlazorNative.Mirror.MirrorWriter,System.Int32)">
+            <summary>The atom's index, its <c>DefineName</c> written into <paramref name="writer"/> first if it is new.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorNameTable.Clear">
+            <summary>Forgets every name: the next connection on the same document starts from none.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorRecords">
+            <summary>The feed's records as batch records (<see cref="T:BlazorNative.Mirror.MirrorEncoding"/>'s list), one at a time.</summary>
+        </member>
+        <member name="T:BlazorNative.Mirror.MirrorViews">
+            <summary>
+            The views a host's page shows in its frames, by the <c>src</c> that names each (Mirror-Plan.md §4: a view is a URL):
+            the host view's <see cref="T:BlazorNative.FrameResolver"/>, and the appliers driven at the host's frames.
+            </summary>
+            <remarks>
+            The host's loop calls <see cref="M:BlazorNative.Mirror.MirrorViews.Apply"/> before each update and <see cref="M:BlazorNative.Mirror.MirrorViews.Shown"/> after it. A source the views do
+            not hold goes to the resolver that was there before (a file beside the page, say). On the host's UI thread only.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorViews.#ctor(BlazorNative.Interaction)">
+            <summary>Resolves <paramref name="host"/>'s frames through these views from now on.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorViews.Add(System.String,BlazorNative.Mirror.MirrorApplier)">
+            <summary>Shows <paramref name="applier"/>'s view in the frames whose <c>src</c> is <paramref name="source"/>, from their next update.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorViews.Remove(System.String)">
+            <summary>Stops showing the view named <paramref name="source"/>; the applier is not closed. Whether there was one.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViews.Item(System.String)">
+            <summary>The applier of the view named <paramref name="source"/>, if any.</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViews.WantsFrame">
+            <summary>Some view has something to apply or to tell its guest: the host should draw a frame.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorViews.Apply">
+            <summary>Before the host's update: each open view applies what its guest sent (<see cref="M:BlazorNative.Mirror.MirrorApplier.Apply"/>). Whether any changed.</summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorViews.Shown">
+            <summary>After the host's update: each view's calls and frame message (<see cref="M:BlazorNative.Mirror.MirrorApplier.Shown"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.Mirror.MirrorViews.Opening">
+            <summary>
+            Called with a frame's source that no view holds, before the resolver that was there before: a host that starts
+            its views when a frame first shows them <see cref="M:BlazorNative.Mirror.MirrorViews.Add(System.String,BlazorNative.Mirror.MirrorApplier)"/>s one here (Mirror-Plan.md N6), which then shows.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Mirror.MirrorViews.Find(System.String)">
+            <summary>
+            The view a frame's <c>src</c> names: the one added under it, else the one added under the longest source ending in
+            <c>/</c> it lies under (<c>/apps/{name}/</c> holds <c>/apps/{name}/counter</c>). An absolute URL is matched by its
+            path, a fragment or query left out. A frame resolved to a view has its guest follow the source
+            (<see cref="M:BlazorNative.Mirror.MirrorApplier.Follow(System.String)"/>), so <c>/apps/{name}/counter</c> shows the guest's counter.
+            </summary>
+        </member>
+    </members>
+</doc>

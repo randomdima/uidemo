@@ -7,11 +7,8 @@
         <member name="T:BlazorNative.Platform.X11.Xcb">
             <summary>
             libxcb by P/Invoke: the core protocol requests the platform makes. A request returns its cookie (a sequence number) by
-            value; events and replies are malloc'd and freed with <see cref="M:BlazorNative.Platform.X11.Libc.Free(System.Void*)"/>.
+            value; events and replies are malloc'd and freed with <see cref="M:BlazorNative.Platform.Libc.Free(System.Void*)"/>.
             </summary>
-        </member>
-        <member name="T:BlazorNative.Platform.X11.Xkb">
-            <summary>libxkbcommon's keysym to character: the one call X11 needs from it.</summary>
         </member>
         <member name="T:BlazorNative.Platform.X11.X11Keys">
             <summary>What the core protocol's keyboard mapping, modifier state, buttons and cursor font glyphs mean to the engine.</summary>

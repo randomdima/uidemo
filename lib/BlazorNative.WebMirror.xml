@@ -1,0 +1,537 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.WebMirror</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.WebMirror.DomText">
+            <summary>
+            A document as text for comparing it with a viewer's (the web mirror's proof): one line per node, indented two spaces
+            per level; an element as <c>&lt;tag name="value" …&gt;</c>, its attributes in order; a text node as its data, a comment
+            as <c>&lt;!--"data"--&gt;</c>; event attributes left out, as the viewer keeps them as data; every string as <c>JSON.stringify</c> writes it, so a script in the viewer writes the
+            same text (<c>hosting-templates.cs</c> holds its twin). A control's line ends with its state in braces (WM2).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.DomText.State(System.Text.StringBuilder,BlazorNative.Dom.Element)">
+            <summary>
+            A control's state, which is no attribute: a text control's value and selection (none for the types whose selection a
+            browser does not expose: email, number and the pickers), a checkbox's or radio button's checkedness, a select's chosen option by
+            its index among the select's options (-1 for none), as the DOM's <c>selectedIndex</c>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.DomText.Json(System.Text.StringBuilder,System.String)">
+            <summary><paramref name="value"/> as ECMAScript's well-formed <c>JSON.stringify</c> writes it.</summary>
+        </member>
+        <member name="T:BlazorNative.WebMirror.FrameMirror">
+            <summary>
+            One view of the page (Mirror-Plan.md N6) mirrored to the viewers' frames that show it (Web-Mirror-Plan.md WM5): a
+            fan-out of its own over the nested document the host's applier keeps, as the window's document has one. A frame
+            viewer's event is dispatched on the nested element, where the applier's listener sends it on to the guest; its
+            navigation has the guest follow, as a frame's <c>src</c> does; the guest's focus and scroll calls, made through the
+            frame's interaction, reach the frames too.
+            </summary>
+            <remarks>
+            The ids a frame viewer sees are this fan-out's, not the guest's, so its batches, acknowledgements and stale events are
+            its own and the guest's stream to the host is untouched. Made when a frame first asks for the view, which marks the
+            nested document's events from then on (<see cref="M:BlazorNative.Mirror.MirrorApplier.MarkEvents"/>); dropped when its last frame leaves or
+            the view closes. On the UI thread only.
+            </remarks>
+        </member>
+        <member name="P:BlazorNative.WebMirror.FrameMirror.Connections">
+            <summary>The frames' connections.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.FrameMirror.Written">
+            <summary>The view's document as text last written (<see cref="F:BlazorNative.WebMirror.WebMirrorService.DomVariable"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.FrameMirror.Open">
+            <summary>The view is still open with the document this mirrors.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.FrameMirror.Flush">
+            <summary>After the host's update: what changed in the view sent to its frames.</summary>
+        </member>
+        <member name="T:BlazorNative.WebMirror.MirrorHttpServer">
+            <summary>
+            The web mirror's server (Web-Mirror-Plan.md WM1): HTTP/1.1, GET and HEAD only, one request per connection; the viewer page and the app's static web assets under its base, read-only, and the files of
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder"/> under <see cref="P:BlazorNative.WebMirror.MirrorHttpServer.WebAppPath"/>, read-only too; a WebSocket per viewer at
+            <see cref="F:BlazorNative.WebMirror.MirrorHttpServer.SocketPath"/>, its mirror messages one binary message each.
+            </summary>
+            <remarks>
+            <para>
+            A small listener rather than <c>HttpListener</c> (§7): it binds a free port with no race (<c>HttpListener</c> takes
+            prefixes, so a free port must be guessed first), needs no URL reservation on Windows, runs under NativeAOT, and its
+            refusals are all here to read and test. <c>WebSocket.CreateFromStream</c> speaks the protocol after the upgrade.
+            </para>
+            <para>
+            No authentication (user, 2026-12-04): whoever can reach the port sees and drives the app; an app that needs more
+            brings its own login. The WebSocket needs an <c>Origin</c> equal to the page's (<c>http://</c> and the request's
+            <c>Host</c>), so another site open in a viewer's browser cannot drive the app. A path with a dot segment, a backslash
+            or a NUL is refused (400); assets are found only through <see cref="T:BlazorNative.App.StaticWebAssets"/>, which keeps every file under
+            its roots.
+            </para>
+            <para>
+            Limits (WM4): at most <see cref="F:BlazorNative.WebMirror.MirrorHttpServer.MaxRequests"/> requests served at once and <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxViewers"/>
+            viewers (503 for another); each viewer's own in <see cref="T:BlazorNative.WebMirror.ViewerConnection"/>. Over one, that connection closes,
+            never the app.
+            </para>
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.WebMirror.MirrorHttpServer.SocketPath">
+            <summary>Where the viewers' WebSocket is, at the server's root whatever the app's base.</summary>
+        </member>
+        <member name="F:BlazorNative.WebMirror.MirrorHttpServer.ApplierPath">
+            <summary>The applier's URL under the app's base: the package's static web asset.</summary>
+        </member>
+        <member name="F:BlazorNative.WebMirror.MirrorHttpServer.MaxRequests">
+            <summary>The most requests served at once, viewers' WebSockets apart; another connection is closed unanswered.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.#ctor(BlazorNative.App.UiAppPage,BlazorNative.WebMirror.WebMirrorOptions,System.Net.IPAddress,System.Int32,System.Action{BlazorNative.WebMirror.ViewerConnection},System.Action{BlazorNative.WebMirror.ViewerConnection},System.Action{BlazorNative.WebMirror.ViewerConnection,System.Byte[]})">
+            <param name="options">The viewers' limits, and the web app served beside them.</param>
+            <param name="address">Where to listen; null: every interface, IPv6 and IPv4.</param>
+            <param name="port">0: a free one.</param>
+            <param name="received">A viewer's whole message, on the connection's thread.</param>
+        </member>
+        <member name="P:BlazorNative.WebMirror.MirrorHttpServer.WebAppPath">
+            <summary>Where <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder"/> is served; null when none is.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.MirrorHttpServer.Urls">
+            <summary>The viewers' URLs a person can open; the loopback's first when bound to every interface.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.MirrorHttpServer.Connections">
+            <summary>The viewers' connections open now.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Listen(System.Net.IPAddress,System.Int32)">
+            <summary>A listener on <paramref name="address"/>; for null or IPv6's any, dual-mode IPv6, else IPv4's any where IPv6 is unavailable.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.AddressesToOpen(System.Net.IPAddress)">
+            <summary>For an any address, the IPv4 loopback and this machine's other IPv4 addresses; else the address itself.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Answer(BlazorNative.WebMirror.Request)">
+            <summary>What a request gets: a refusal, the viewer page, an asset, or the WebSocket's upgrade.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Resource(System.String)">
+            <summary>The viewer page for the base, the host page and the app's routes; the applier; else the app's own file.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.WebAppOf(BlazorNative.WebMirror.WebMirrorOptions,System.String,System.String)">
+            <summary>The web app's path and folder (full, ending in a separator) when the options name a folder that exists.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.WebAppFile(System.String)">
+            <summary>
+            A file of the web app, <paramref name="relative"/> to its folder: a route (no extension) is its <c>index.html</c>;
+            an HTML page gets <see cref="P:BlazorNative.WebMirror.MirrorHttpServer.WebAppPath"/> as its <c>&lt;base href="/"&gt;</c>, as it was built for the root. No
+            policy of the mirror's: the app runs its own scripts, Blazor's runtime among them.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.FrameOf(BlazorNative.WebMirror.Request)">
+            <summary>
+            The path a viewer's frame showed when it connected (<c>?frame=</c>, Web-Mirror-Plan.md WM5): the view it mirrors, a
+            safe path; null for a viewer's page itself.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.SafePath(System.String)">
+            <summary>A decoded path with no <c>.</c> or <c>..</c> segment, backslash or NUL.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.MirrorHttpServer.Run(System.Net.Sockets.TcpClient,System.Net.WebSockets.WebSocket,System.String)">
+            <summary>A viewer's WebSocket: joined to the app's fan-out until either side closes it.</summary>
+        </member>
+        <member name="T:BlazorNative.WebMirror.Response">
+            <summary>A response's status, headers and body.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.Response.#ctor(System.Int32,System.String,System.String,System.Byte[])">
+            <summary>A response's status, headers and body.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.Response.Refusal">
+            <summary>Why it was refused, for the log; null for an answer.</summary>
+        </member>
+        <member name="T:BlazorNative.WebMirror.Request">
+            <summary>A request's line and headers, as far as the server reads them.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.Request.Target">
+            <summary>The request target as sent.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.Request.Path">
+            <summary>The target's path, percent-decoded.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.Request.Read(System.IO.Stream,System.Int32,System.Threading.CancellationToken)">
+            <summary>The request read from <paramref name="stream"/> up to its blank line; null for a client that closed, or sent too much or no request line.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.Request.Parse(System.String)">
+            <summary>A request's head (no blank line); null when its request line is not <c>METHOD TARGET HTTP/1.x</c>.</summary>
+        </member>
+        <member name="T:BlazorNative.WebMirror.ViewerConnection">
+            <summary>
+            One viewer's WebSocket: the fan-out's messages queued (<see cref="M:BlazorNative.WebMirror.ViewerConnection.Send(System.Byte[])"/>, from the UI thread, never blocking) and
+            sent by a task of its own; the viewer's messages handed to <c>received</c> whole; its close ends it.
+            </summary>
+            <remarks>
+            Its limits (Web-Mirror-Plan.md WM4, <see cref="T:BlazorNative.WebMirror.WebMirrorOptions"/>): a viewer more than
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxQueuedBytes"/> behind is dropped, its socket aborted off the UI thread and its queue
+            freed with it, for its script to reconnect to a fresh snapshot; a message over
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessageBytes"/>, or more than <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessagesPerSecond"/> or 16
+            times the largest message's bytes in a second, closes the connection. Each ends this connection only.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.WebMirror.ViewerConnection.#ctor(System.Net.WebSockets.WebSocket,BlazorNative.WebMirror.WebMirrorOptions,System.Action{BlazorNative.WebMirror.ViewerConnection,System.Byte[]})">
+            <summary>
+            One viewer's WebSocket: the fan-out's messages queued (<see cref="M:BlazorNative.WebMirror.ViewerConnection.Send(System.Byte[])"/>, from the UI thread, never blocking) and
+            sent by a task of its own; the viewer's messages handed to <c>received</c> whole; its close ends it.
+            </summary>
+            <remarks>
+            Its limits (Web-Mirror-Plan.md WM4, <see cref="T:BlazorNative.WebMirror.WebMirrorOptions"/>): a viewer more than
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxQueuedBytes"/> behind is dropped, its socket aborted off the UI thread and its queue
+            freed with it, for its script to reconnect to a fresh snapshot; a message over
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessageBytes"/>, or more than <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessagesPerSecond"/> or 16
+            times the largest message's bytes in a second, closes the connection. Each ends this connection only.
+            </remarks>
+        </member>
+        <member name="P:BlazorNative.WebMirror.ViewerConnection.Viewer">
+            <summary>Its viewer in the fan-out, once the UI thread took it in; the UI thread's alone.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.ViewerConnection.FanOut">
+            <summary>The fan-out it is a viewer of: the window's document's, or a view's (<see cref="P:BlazorNative.WebMirror.ViewerConnection.Frame"/>); the UI thread's alone.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.ViewerConnection.Frame">
+            <summary>The path its page showed as a frame of a viewer's page (Web-Mirror-Plan.md WM5); null for the viewer's page itself.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.ViewerConnection.Queued">
+            <summary>The bytes queued and not yet taken by the socket.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.ViewerConnection.Ended">
+            <summary>Why the connection was ended on this side, over a limit; null while open, or when the viewer left or the app closed.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.ViewerConnection.Close(System.String)">
+            <summary>A mirror close message with the reason, then the WebSocket's close.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.ViewerConnection.Refuse(System.String)">
+            <summary>Over a limit: the reason kept for the log, the viewer told when it reads on (<see cref="M:BlazorNative.WebMirror.ViewerConnection.Close(System.String)"/>).</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.ViewerConnection.Abort(System.String)">
+            <summary>Ended with what is queued unsent: the socket aborted on the pool, as the caller is the UI thread.</summary>
+        </member>
+        <member name="T:BlazorNative.WebMirror.ViewerPage">
+            <summary>
+            The page a viewer loads (Web-Mirror-Plan.md §4): the app's host page with every script left out and the applier added,
+            so its styles load before the first batch; for an app that renders the whole document, a page with only its base and
+            the applier. The first batch replaces the page's tree with the app's, head and body.
+            </summary>
+            <remarks>
+            Every script goes, not only Blazor's boot script: natively none runs, and the viewer shows what the native document is.
+            The scripts of the mirrored tree are made inert by the applier.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.WebMirror.ViewerPage.Script">
+            <remarks>
+            Pattern:<br/>
+            <code>&lt;script\b[^&gt;]*?(/&gt;|&gt;[\s\S]*?&lt;/script\s*&gt;)</code><br/>
+            Options:<br/>
+            <code>RegexOptions.IgnoreCase</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match '&lt;'.<br/>
+            ○ Match a character in the set [Ss].<br/>
+            ○ Match a character in the set [Cc].<br/>
+            ○ Match a character in the set [Rr].<br/>
+            ○ Match a character in the set [Ii].<br/>
+            ○ Match a character in the set [Pp].<br/>
+            ○ Match a character in the set [Tt].<br/>
+            ○ Match if at a word boundary.<br/>
+            ○ Match a character other than '&gt;' lazily any number of times.<br/>
+            ○ 1st capture group.<br/>
+                ○ Match with 2 alternative expressions, atomically.<br/>
+                    ○ Match the string "/&gt;".<br/>
+                    ○ Match a sequence of expressions.<br/>
+                        ○ Match '&gt;'.<br/>
+                        ○ Match any character lazily any number of times.<br/>
+                        ○ Match the string "&lt;/".<br/>
+                        ○ Match a character in the set [Ss].<br/>
+                        ○ Match a character in the set [Cc].<br/>
+                        ○ Match a character in the set [Rr].<br/>
+                        ○ Match a character in the set [Ii].<br/>
+                        ○ Match a character in the set [Pp].<br/>
+                        ○ Match a character in the set [Tt].<br/>
+                        ○ Match a whitespace character atomically any number of times.<br/>
+                        ○ Match '&gt;'.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.WebMirror.ViewerPage.HeadEnd">
+            <remarks>
+            Pattern:<br/>
+            <code>&lt;/head\s*&gt;</code><br/>
+            Options:<br/>
+            <code>RegexOptions.IgnoreCase</code><br/>
+            Explanation:<br/>
+            <code>
+            ○ Match the string "&lt;/".<br/>
+            ○ Match a character in the set [Hh].<br/>
+            ○ Match a character in the set [Ee].<br/>
+            ○ Match a character in the set [Aa].<br/>
+            ○ Match a character in the set [Dd].<br/>
+            ○ Match a whitespace character atomically any number of times.<br/>
+            ○ Match '&gt;'.<br/>
+            </code>
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.WebMirror.ViewerPage.Of(System.String,System.String)">
+            <param name="hostPage">The host page's markup; null for an app that renders the whole document.</param>
+            <param name="basePath">The app's base path, ending in '/'.</param>
+        </member>
+        <member name="T:BlazorNative.WebMirror.WebMirrorService">
+            <summary>
+            A native app's window document, live in browsers (Web-Mirror-Plan.md WM1): a server, on every interface unless
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.Address"/> says otherwise, serves the viewer page and a WebSocket per viewer; each viewer gets the document as it stands when it joins, then
+            every change after a settled render, control state included, applied in its browser by the applier script; the app's
+            focus and scroll calls are repeated in each viewer (WM2). A viewer's events come back where the document listens,
+            with the target's control state, and are dispatched natively before the next update; its Back and Forward navigate
+            the app (WM3). A shell's views, frames whose documents are other apps (Mirror-Plan.md N6), are each mirrored to the
+            viewers' frames that show them, over a connection of their own (<see cref="T:BlazorNative.WebMirror.FrameMirror"/>, WM5).
+            </summary>
+            <remarks>
+            <para>
+            Started by <see cref="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})"/>, or by <c>BLAZOR_NATIVE_WEB_MIRROR</c> for an app that does not
+            register it (<c>on</c>, a port, or <c>address:port</c>); for one that does, the variable's <c>off</c>, port or address
+            wins over its options. With no viewer it costs one check after each update, and the document's feed is
+            off; from the first viewer's join on, the app writes its elements' event attributes into the document
+            (<see cref="P:BlazorNative.App.UiAppPage.MarkEvents"/>), one attribute per handler and flag as they render, and they stay after the last
+            viewer leaves.
+            </para>
+            <para>
+            The UI thread owns the document and the fan-out: viewers join and leave on the server's threads and are taken in after
+            the page's next update (<see cref="P:BlazorNative.App.UiPage.AfterUpdate"/>), which a join wakes. Messages go to each viewer's queue and
+            its own sending task, so a slow or gone viewer never blocks the app; the queue is bounded, and a viewer too far behind
+            is dropped and reconnects for a fresh snapshot (WM4, <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.MaxQueuedBytes"/>).
+            </para>
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.WebMirror.WebMirrorService.DomVariable">
+            <summary>The variable that names a file the document is written to as text after each batch the viewers are sent (the web mirror's proof, <c>hosting-templates.cs</c>).</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.#ctor">
+            <summary>The mirror as <c>BLAZOR_NATIVE_WEB_MIRROR</c> asks for it: <c>on</c>, a port, or <c>address:port</c> (<c>[address]:port</c> for IPv6).</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.#ctor(BlazorNative.WebMirror.WebMirrorOptions)">
+            <summary>The mirror with <paramref name="options"/>, unless <c>BLAZOR_NATIVE_WEB_MIRROR</c> says otherwise (<see cref="T:BlazorNative.WebMirror.WebMirrorServices"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorService.Url">
+            <summary>The viewers' URL once attached: the app's base on the server, the loopback's when bound to every interface; null while it serves nothing.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorService.Urls">
+            <summary>Every URL a viewer can open once attached (<see cref="P:BlazorNative.WebMirror.WebMirrorService.Url"/> first; bound to every interface, this machine's other IPv4 addresses too); empty while it serves nothing.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorService.WebAppUrl">
+            <summary>The URL of <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder"/> beside <see cref="P:BlazorNative.WebMirror.WebMirrorService.Url"/>; null when none is served.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorService.Viewers">
+            <summary>The viewers connected now, as of the last update.</summary>
+        </member>
+        <member name="E:BlazorNative.WebMirror.WebMirrorService.Changed">
+            <summary>Raised on the UI thread once the mirror serves (<see cref="P:BlazorNative.WebMirror.WebMirrorService.Urls"/>), and after each update in which <see cref="P:BlazorNative.WebMirror.WebMirrorService.Viewers"/> changed.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorService.FanOut">
+            <summary>The fan-out, for measuring; null before <see cref="M:BlazorNative.WebMirror.WebMirrorService.Attach(BlazorNative.App.UiAppPage)"/>.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.EndpointOf(System.String,BlazorNative.WebMirror.WebMirrorOptions)">
+            <summary>The variable over <paramref name="options"/>: off, or the address and port it names in place of theirs.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.TryEndpointOf(System.String,System.Net.IPAddress@,System.Int32@)">
+            <summary>
+            The variable's value as an address and port: <c>on</c> (every interface, a free port), a port, or
+            <c>address:port</c>, an IPv6 address in brackets; a port is 0 (a free one) or from 1024 to 65535. False, with null
+            and 0, for anything else.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.Flush">
+            <summary>
+            On the UI thread after each update: viewers that left dropped, those that joined added, then what changed sent, each
+            joiner's first batch the document as it stands. Nothing to do and nothing allocated with no viewer.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.FlushFrames">
+            <summary>Frames waiting for their view given it once it is open; each view's changes sent to its frames; a closed view's frames told.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.DomFileOf(BlazorNative.Mirror.MirrorApplier)">
+            <summary>Where a view's document is written as text: beside <see cref="F:BlazorNative.WebMirror.WebMirrorService.DomVariable"/>'s file, named by the view's path (<c>dom.apps-counter.txt</c>).</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.Receive">
+            <summary>
+            On the UI thread before each update: the viewers' events, dispatched on their targets as a native event's listeners
+            see them, so what they render is in this frame. A malformed message closes its viewer's connection only.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.Called(BlazorNative.UiCall,BlazorNative.Dom.Element,System.Boolean)">
+            <summary>The app's focus, blur and scroll calls on the window's document, repeated in every viewer (Web-Mirror-Plan.md §4); viewers' own focus otherwise stays theirs.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.TakeViewers">
+            <summary>Viewers that left dropped, those that joined added.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.Left(BlazorNative.WebMirror.FrameMirror,BlazorNative.WebMirror.ViewerConnection)">
+            <summary>A frame's connection gone: the view's mirror dropped with its last frame.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.WriteDocument(BlazorNative.Dom.Document,System.String,System.String)">
+            <summary><paramref name="document"/> as text to <paramref name="file"/> unless it is <paramref name="written"/>: written whole, then moved over the last. What was written.</summary>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorService.Dispose">
+            <summary>Stops serving: each viewer is told the app closed, the server and the feed stop.</summary>
+        </member>
+        <member name="T:BlazorNative.WebMirror.WebMirrorServices">
+            <summary>
+            The web mirror registered by an app's native startup (Web-Mirror-Plan.md WM1), under <c>#if BLAZOR_NATIVE</c> as the
+            rest of it: <c>builder.Services.AddWebMirror();</c>. Pages, components and services do not change.
+            </summary>
+            <remarks>
+            <c>BLAZOR_NATIVE_WEB_MIRROR</c> wins over the startup's options, so whoever runs the app decides: <c>off</c> (or
+            <c>0</c>, <c>false</c>, <c>no</c>) serves nothing, a port or <c>address:port</c> replaces what it names, <c>on</c>
+            keeps the options.
+            </remarks>
+        </member>
+        <member name="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})">
+            <summary>
+            Serves the app's window document to browsers from its first frame: <see cref="T:BlazorNative.WebMirror.WebMirrorService"/>,
+            a singleton, also an <see cref="T:BlazorNative.App.IUiPageCompanion"/> the host attaches to its page.
+            </summary>
+        </member>
+        <member name="T:BlazorNative.WebMirror.WebMirrorOptions">
+            <summary>How the web mirror serves (<see cref="M:BlazorNative.WebMirror.WebMirrorServices.AddWebMirror(Microsoft.Extensions.DependencyInjection.IServiceCollection,System.Action{BlazorNative.WebMirror.WebMirrorOptions})"/>).</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.Address">
+            <summary>
+            The address to listen on; null, the default, listens on every interface (dual-mode IPv6, or IPv4 where IPv6 is
+            unavailable).
+            </summary>
+            <remarks>
+            The mirror has no authentication: whoever can reach the address and port sees and drives the app. Bind
+            <see cref="F:System.Net.IPAddress.Loopback"/> for this machine only; an app served wider brings its own login.
+            </remarks>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.Port">
+            <summary>The port to listen on; 0, the default, takes a free one.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.Started">
+            <summary>
+            Called on the UI thread with the viewers' URL once the mirror serves (the loopback's when bound to every
+            interface); unless set, the URLs are printed on the console.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.MaxViewers">
+            <summary>
+            The most viewers' WebSockets at once, each frame of a viewer's page one of its own (Web-Mirror-Plan.md WM5);
+            another is refused (503) until one closes.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.MaxQueuedBytes">
+            <summary>
+            The most bytes queued for a viewer and not yet taken by its socket. A viewer that falls further behind (a stalled
+            tab, a slow link under a flood of changes) is dropped, its queue freed, and its script reconnects for a fresh
+            snapshot (Web-Mirror-Plan.md WM4); a message alone in the queue is always taken, however large.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessagesPerSecond">
+            <summary>The most messages a viewer may send in a second; more closes its connection.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.MaxMessageBytes">
+            <summary>The largest message a viewer may send (a field's value crosses whole with each event on it); a larger one, or more than 16 of them a second, closes its connection.</summary>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder">
+            <summary>
+            A published Blazor WebAssembly build of the app (its <c>wwwroot</c>), served read-only at <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppPath"/>
+            beside the mirror: each browser there runs the app itself, a session of its own. Null, the default, serves none.
+            </summary>
+            <remarks>
+            Built for <c>/</c>, as Blazor's templates are: its HTML pages are served with <c>&lt;base href="/"&gt;</c> as
+            <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppPath"/>, and a path without an extension under it is its <c>index.html</c>, the app's routes.
+            </remarks>
+        </member>
+        <member name="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppPath">
+            <summary>Where <see cref="P:BlazorNative.WebMirror.WebMirrorOptions.WebAppFolder"/> is served: an absolute path ending in <c>/</c>, outside the app's own base.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Script_0">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the Script method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Script_0.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Script_0.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Script_0.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Script_0.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Script_0.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Script_0.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Script_0.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Script_0.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.HeadEnd_1">
+            <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the HeadEnd method.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.HeadEnd_1.Instance">
+            <summary>Cached, thread-safe singleton instance.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.HeadEnd_1.#ctor">
+            <summary>Initializes the instance.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.HeadEnd_1.RunnerFactory">
+            <summary>Provides a factory for creating <see cref="T:System.Text.RegularExpressions.RegexRunner"/> instances to be used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.HeadEnd_1.RunnerFactory.CreateInstance">
+            <summary>Creates an instance of a <see cref="T:System.Text.RegularExpressions.RegexRunner"/> used by methods on <see cref="T:System.Text.RegularExpressions.Regex"/>.</summary>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.HeadEnd_1.RunnerFactory.Runner">
+            <summary>Provides the runner that contains the custom logic implementing the specified regular expression.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.HeadEnd_1.RunnerFactory.Runner.Scan(System.ReadOnlySpan{System.Char})">
+            <summary>Scan the <paramref name="inputSpan"/> starting from base.runtextstart for the next match.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.HeadEnd_1.RunnerFactory.Runner.TryFindNextPossibleStartingPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Search <paramref name="inputSpan"/> starting from base.runtextpos for the next location a match could possibly start.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if a possible match was found; false if no more matches are possible.</returns>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.HeadEnd_1.RunnerFactory.Runner.TryMatchAtCurrentPosition(System.ReadOnlySpan{System.Char})">
+            <summary>Determine whether <paramref name="inputSpan"/> at base.runtextpos is a match for the regular expression.</summary>
+            <param name="inputSpan">The text being scanned by the regular expression.</param>
+            <returns>true if the regular expression matches at the current position; otherwise, false.</returns>
+        </member>
+        <member name="T:System.Text.RegularExpressions.Generated.Utilities">
+            <summary>Helper methods used by generated <see cref="T:System.Text.RegularExpressions.Regex"/>-derived implementations.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_defaultTimeout">
+            <summary>Default timeout value set in <see cref="T:System.AppContext"/>, or <see cref="F:System.Text.RegularExpressions.Regex.InfiniteMatchTimeout"/> if none was set.</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_hasTimeout">
+            <summary>Whether <see cref="F:System.Text.RegularExpressions.Generated.Utilities.s_defaultTimeout"/> is non-infinite.</summary>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Utilities.IsBoundaryWordChar(System.Char)">
+            <summary>Determines whether the specified index is a boundary word character.</summary>
+            <remarks>This is the same as \w plus U+200C ZERO WIDTH NON-JOINER and U+200D ZERO WIDTH JOINER.</remarks>
+        </member>
+        <member name="M:System.Text.RegularExpressions.Generated.Utilities.IsPostWordCharBoundary(System.ReadOnlySpan{System.Char},System.Int32)">
+            <summary>Determines whether the specified index is a boundary.</summary>
+            <remarks>This variant is only employed when the previous character has already been validated as a word character.</remarks>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.WordCategoriesMask">
+            <summary>Provides a mask of Unicode categories that combine to form [\w].</summary>
+        </member>
+        <member name="P:System.Text.RegularExpressions.Generated.Utilities.WordCharBitmap">
+            <summary>Gets a bitmap for whether each character 0 through 127 is in [\w]</summary>
+        </member>
+        <member name="F:System.Text.RegularExpressions.Generated.Utilities.s_indexOfString_E8C540BBBBC3F49D098E61545E63CC0121B41D8C0A0FE16EB7575129CD575AE7">
+            <summary>Supports searching for the string "&lt;/".</summary>
+        </member>
+    </members>
+</doc>

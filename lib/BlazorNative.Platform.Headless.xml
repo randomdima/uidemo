@@ -1,0 +1,86 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>BlazorNative.Platform.Headless</name>
+    </assembly>
+    <members>
+        <member name="T:BlazorNative.Platform.Headless.HeadlessPlatform">
+            <summary>
+            No window (Cross-Platform-Plan.md §9, 2026-12-04): the host draws each frame off screen through Vulkan, on any device,
+            into an image of the window's size (<see cref="F:BlazorNative.Vulkan.UiSurfaceKind.Offscreen"/>), at most <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.FramesPerSecond"/> times a
+            second, and takes no input but a script's. It stops as a window's close does: on SIGINT or SIGTERM, or when the run's
+            time is up. So an app runs its whole loop (device, renderer, frames, exit) where no window may open: tests and gates.
+            </summary>
+            <remarks>
+            The size is the page's (its bn-viewport, else 1280×800 CSS px) unless <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.SizeVariable"/> sets one, at the ratio
+            <see cref="F:BlazorNative.Platform.UiPlatform.RatioVariable"/> forces, else 1; <see cref="M:BlazorNative.Platform.Headless.HeadlessPlatform.Open(System.String,System.Int32,System.Int32)"/> prints what it took. With
+            <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.FrameVariable"/> naming a file, the last frame is written there as a PNG when the screen closes. With
+            <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.InputVariable"/>, its steps are delivered after the first frame, as a pointer would deliver them.
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Platform.Headless.HeadlessPlatform.SizeVariable">
+            <summary>The variable that sets the window's size in CSS px, as <c>WIDTHxHEIGHT</c>.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Headless.HeadlessPlatform.FrameVariable">
+            <summary>The variable that names a PNG file the last frame is written to.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Headless.HeadlessPlatform.InputVariable">
+            <summary>
+            The variable that scripts input (Hosting-Model-Plan.md HM9): steps separated by <c>;</c>, run in order from the first
+            frame on: <c>wait MS</c> waits that long, <c>click X,Y [BUTTON]</c> clicks a button (the DOM's number: 0 the primary,
+            3 back, 4 forward; 0 when left out) at a point in CSS px, <c>key [MODIFIER+]...KEY</c> presses and releases a key
+            (<c>key Alt+ArrowLeft</c>; the engine's key names, modifiers Shift, Control, Alt, Meta), <c>type TEXT</c> types the
+            rest of the step a character at a time to the focused element, <c>wheel X,Y NOTCHES</c> turns the wheel there
+            (positive down). Each click, key, text and wheel is reported (<c>APP: headless: clicked at X,Y</c>,
+            <c>APP: headless: pressed KEY</c>, <c>APP: headless: typed "TEXT"</c>, <c>APP: headless: wheel N at X,Y</c>), so a
+            test knows when to look.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Headless.HeadlessPlatform.FramesPerSecond">
+            <summary>The timer's rate in place of a display's: a frame is drawn no sooner than this many a second after the last.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.Headless.HeadlessPlatform.FramePath">
+            <summary>The PNG file for the last frame in place of <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.FrameVariable"/>'s, which is process-wide: a test's.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Headless.HeadlessPlatform._presentedAt">
+            <summary>When the last frame was presented, in <see cref="T:System.Diagnostics.Stopwatch"/> ticks; -1 when none waits for the timer.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Headless.HeadlessPlatform._steps">
+            <summary>The script's steps (<see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.InputVariable"/>), in order; none without one.</summary>
+        </member>
+        <member name="F:BlazorNative.Platform.Headless.HeadlessPlatform._stepDue">
+            <summary>When the next step is due, in <see cref="T:System.Diagnostics.Stopwatch"/> ticks; -1 until the first frame was presented.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.Headless.HeadlessPlatform.Input">
+            <summary>The script in place of <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.InputVariable"/>'s, which is process-wide: a test's.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Headless.HeadlessPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)">
+            <summary>
+            The script's steps that are due, delivered to <paramref name="input"/>; false when none was (no other input ever
+            comes: the host then waits for the stop request, or the timer, instead).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Headless.HeadlessPlatform.TryParseSize(System.String,System.Int32@,System.Int32@)">
+            <summary>A size as <c>WIDTHxHEIGHT</c>, each side from 1 to 16384.</summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Headless.HeadlessStep">
+            <summary>A step of <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.InputVariable"/>'s script: a wait in milliseconds, a click of a button or a wheel's notches at a point in CSS px, a key, or text typed.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Headless.HeadlessStep.#ctor(BlazorNative.Platform.Headless.HeadlessStepKind,System.Int32,System.Single,System.Single,System.Int32,BlazorNative.UiKey,BlazorNative.UiModifiers,System.Int32,System.String)">
+            <summary>A step of <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.InputVariable"/>'s script: a wait in milliseconds, a click of a button or a wheel's notches at a point in CSS px, a key, or text typed.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Headless.HeadlessStep.TryParse(System.String,BlazorNative.Platform.Headless.HeadlessStep[]@)">
+            <summary>
+            Steps separated by <c>;</c>: <c>wait MS</c> (0 to 600,000), <c>click X,Y [BUTTON]</c> (finite, not negative; a button
+            from 0 to 4), <c>wheel X,Y NOTCHES</c> (the point as a click's; notches a whole number, not 0),
+            <c>key [MODIFIER+]KEY</c> (a named key, not <c>Other</c>), or <c>type TEXT</c> (not empty; spaces within it kept).
+            </summary>
+        </member>
+        <member name="T:BlazorNative.Platform.Headless.PngFile">
+            <summary>A frame as an 8-bit RGB PNG (alpha dropped: a page's canvas is opaque), unfiltered rows, fast deflate.</summary>
+        </member>
+        <member name="M:BlazorNative.Platform.Headless.PngFile.Write(System.String,System.ReadOnlySpan{System.UInt32},System.Int32,System.Int32)">
+            <summary>Writes <paramref name="pixels"/>, words of B8G8R8A8's bytes (0xAARRGGBB), <paramref name="width"/> per row.</summary>
+        </member>
+    </members>
+</doc>
