@@ -10,6 +10,15 @@
             queue, a device with one queue, and the helpers the renderer and the screen share. Nothing here knows it runs on os.net.
             </summary>
         </member>
+        <member name="F:BlazorNative.Vulkan.Glue.Gpu.VendorId">
+            <summary>What a pipeline cache's header must name to be this device's (VkPipelineCacheHeaderVersionOne).</summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.Glue.Gpu.DeviceId">
+            <summary>What a pipeline cache's header must name to be this device's (VkPipelineCacheHeaderVersionOne).</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.Gpu.Pipelines">
+            <summary>The cache every pipeline is created through (<see cref="M:BlazorNative.Vulkan.Glue.Gpu.OpenPipelineCache(System.Byte[])"/>); null until opened.</summary>
+        </member>
         <member name="F:BlazorNative.Vulkan.Glue.Gpu.Vulkan13">
             <summary>
             Vulkan 1.3's dynamic rendering and synchronization2 are there (enabled on a graphics device); else 1.1's render passes
@@ -50,6 +59,12 @@
         <member name="M:BlazorNative.Vulkan.Glue.Gpu.CreateBuffer(System.UInt64,System.Boolean,Vortice.Vulkan.VkBufferUsageFlags)">
             <summary>A storage (or vertex) buffer with its own memory: host-visible and mapped, or device-local.</summary>
         </member>
+        <member name="M:BlazorNative.Vulkan.Glue.Gpu.OpenPipelineCache(System.Byte[])">
+            <summary>
+            Opens the device's pipeline cache from <paramref name="stored"/> (null for none), before any pipeline is created; bytes
+            that are not this device's are dropped (<see cref="P:BlazorNative.Vulkan.Glue.PipelineCache.Dropped"/>).
+            </summary>
+        </member>
         <member name="T:BlazorNative.Vulkan.Glue.VulkanFailure">
             <summary>A failed Vulkan call, with its result (VK_ERROR_DEVICE_LOST when the GPU went away).</summary>
         </member>
@@ -58,6 +73,9 @@
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.GpuImage">
             <summary>An optimally tiled 2D image in device-local memory, with a view of its one level and its layers (an array view when <paramref name="layers"/> is not 1).</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.GpuImage.#ctor(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkExtent2D,Vortice.Vulkan.VkFormat,Vortice.Vulkan.VkImageUsageFlags,Vortice.Vulkan.VkImageAspectFlags,System.Int32,System.Boolean)">
+            <param name="opaque">The view reads alpha as 1, whatever the texels hold (a live image's X8, Mirror-Plan.md N7).</param>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.CommandRecorder">
             <summary>One command buffer and a fence: record, submit, wait; reusable without allocating.</summary>
@@ -74,7 +92,7 @@
         <member name="T:BlazorNative.Vulkan.Glue.GraphicsPipelines">
             <summary>
             The graphics pipelines the samples draw with: triangle lists, no culling, dynamic viewport and scissor, dynamic rendering
-            (or on Vulkan 1.1, a render pass).
+            (or on Vulkan 1.1, a render pass); through the device's pipeline cache once it is open (<see cref="M:BlazorNative.Vulkan.Glue.Gpu.OpenPipelineCache(System.Byte[])"/>).
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.GraphicsPipelines.Create(BlazorNative.Vulkan.Glue.Gpu,Vortice.Vulkan.VkPipelineLayout,System.UInt32[],System.UInt32[],Vortice.Vulkan.VkPipelineVertexInputStateCreateInfo*,Vortice.Vulkan.VkPipelineColorBlendAttachmentState,Vortice.Vulkan.VkFormat,Vortice.Vulkan.VkFormat,System.Boolean,Vortice.Vulkan.VkRenderPass,System.Nullable{System.UInt32})">
@@ -111,6 +129,67 @@
         </member>
         <member name="M:BlazorNative.Vulkan.Glue.OffscreenPresenter.Dispose">
             <summary>Destroys everything it made, the device lost or not; the last frame goes to the sink only while the device lives.</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.Glue.PipelineCache">
+            <summary>
+            The device's one <see cref="T:Vortice.Vulkan.VkPipelineCache"/>, which every pipeline is created through (Performance-Plan.md P27), and
+            the file format it is kept in between runs: an envelope (<see cref="F:BlazorNative.Vulkan.Glue.PipelineCache.Magic"/>, version, the payload's length and hash)
+            around what <c>vkGetPipelineCacheData</c> gave.
+            </summary>
+            <remarks>
+            Bytes that are not this device's are dropped before the driver sees them: a wrong envelope, a payload cut short or
+            changed (its hash), or a Vulkan header of another vendor, device or driver build (<c>pipelineCacheUUID</c>). Vulkan
+            checks the header too, but a driver that crashes on a bad payload would break every launch.
+            </remarks>
+        </member>
+        <member name="F:BlazorNative.Vulkan.Glue.PipelineCache.Magic">
+            <summary>"BNPC" read as a little-endian word.</summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.Glue.PipelineCache.EnvelopeSize">
+            <summary>The envelope: magic, version (32 bits each), payload length and hash (64 bits each).</summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.Glue.PipelineCache.VulkanHeaderSize">
+            <summary>VkPipelineCacheHeaderVersionOne's size: headerSize, headerVersion, vendorID, deviceID, pipelineCacheUUID[16].</summary>
+        </member>
+        <member name="F:BlazorNative.Vulkan.Glue.PipelineCache.MaxBytes">
+            <summary>A file larger than this is not read: no pipeline cache of the renderer's few pipelines comes near it.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.PipelineCache.#ctor(BlazorNative.Vulkan.Glue.Gpu,System.Byte[])">
+            <summary>
+            A cache on <paramref name="gpu"/>, from <paramref name="stored"/> (<see cref="M:BlazorNative.Vulkan.Glue.PipelineCache.Wrap(System.Span{System.Byte})"/>'s bytes, null for none) where
+            they are this device's; else empty, with the reason they were dropped in <see cref="P:BlazorNative.Vulkan.Glue.PipelineCache.Dropped"/>.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.PipelineCache.LoadedBytes">
+            <summary>Bytes of pipeline data the cache started with; 0 when it started empty.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.PipelineCache.Dropped">
+            <summary>Why the stored bytes were not used; null when they were, or there were none.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.PipelineCache.CreatedSinceSave">
+            <summary>Pipelines created through the cache since it was loaded or last saved.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.Glue.PipelineCache.Created">
+            <summary>Pipelines created through the cache, and the time their creation took, in <see cref="T:System.Diagnostics.Stopwatch"/> ticks.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.PipelineCache.TakeChanged">
+            <summary>
+            The cache's data in its envelope when it gained entries since it was loaded or last saved; null when it did not (no
+            pipeline was created, or each was already in it).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.PipelineCache.Wrap(System.Span{System.Byte})">
+            <summary>Writes the envelope into <paramref name="bytes"/>' first <see cref="F:BlazorNative.Vulkan.Glue.PipelineCache.EnvelopeSize"/> bytes, for the payload after them.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.PipelineCache.Check(System.ReadOnlySpan{System.Byte},System.UInt32,System.UInt32,System.ReadOnlySpan{System.Byte},System.ReadOnlySpan{System.Byte}@)">
+            <summary>
+            Why <paramref name="stored"/> cannot be this device's cache, or null with its Vulkan data in <paramref name="payload"/>:
+            the envelope is whole and its hash matches, and the Vulkan header (VkPipelineCacheHeaderVersionOne, least significant
+            byte first whatever the host) names this vendor, device and <c>pipelineCacheUUID</c>.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.Glue.PipelineCache.Hash(System.ReadOnlySpan{System.Byte})">
+            <summary>FNV-1a over 64-bit words, then the tail's bytes: finds a changed or cut payload, not an attacker's.</summary>
         </member>
         <member name="T:BlazorNative.Vulkan.Glue.ImageWrite">
             <summary>How a frame leaves the image it drew: its layout, and the stage and access of the last write.</summary>
@@ -427,6 +506,26 @@
         <member name="M:BlazorNative.Vulkan.UiDisplay.Describe">
             <summary>What it reports and what was chosen, for the console.</summary>
         </member>
+        <member name="T:BlazorNative.Vulkan.IUiPipelineStore">
+            <summary>
+            Where a device's pipeline cache is kept between runs (Performance-Plan.md P27): bytes by key, placed by the platform
+            (a per-user cache folder, the app's cache directory). The engine knows no paths; a platform with nowhere to keep them
+            gives none, and the device then compiles its pipelines at every launch.
+            </summary>
+            <remarks>Called at startup and shutdown only, on the UI thread. Neither call throws: a store that fails loads nothing and saves nothing.</remarks>
+        </member>
+        <member name="M:BlazorNative.Vulkan.IUiPipelineStore.Load(System.String)">
+            <summary>The bytes last saved under <paramref name="key"/> (a file name's worth of letters, digits and dashes); null when there are none or they cannot be read.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.IUiPipelineStore.Save(System.String,System.ReadOnlySpan{System.Byte})">
+            <summary>
+            Replaces <paramref name="key"/>'s bytes with <paramref name="bytes"/> atomically: a later <see cref="M:BlazorNative.Vulkan.IUiPipelineStore.Load(System.String)"/>, in this
+            process or another, sees the old bytes or the new, never part of them. False when they could not be written.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.IUiPipelineStore.Describe(System.String)">
+            <summary>Where <paramref name="key"/>'s bytes are kept, for reports.</summary>
+        </member>
         <member name="T:BlazorNative.Vulkan.QuadInstance">
             <summary>quad.frag's instance (ui.glsl's QuadEntry: its Quad, then its rounded clip): nine vec4s.</summary>
         </member>
@@ -479,16 +578,26 @@
         <member name="T:BlazorNative.Vulkan.UiRenderer.Tests">
             <summary>What a pipeline's fragment shader tests (Tests in ui.glsl).</summary>
         </member>
+        <member name="T:BlazorNative.Vulkan.UiRenderer.QuadKinds">
+            <summary>
+            The kinds of quad a batch draws besides fills (quad.frag's flags above <see cref="T:BlazorNative.Vulkan.UiRenderer.Tests"/>'): its pipeline
+            compiles only their code (Performance-Plan.md P25). Outer and inset shadows share their code and their flag.
+            </summary>
+        </member>
         <member name="T:BlazorNative.Vulkan.UiRenderer.Batch">
             <summary>
             Consecutive instances of one kind (and for images, one texture: an image id), all needing the same tests: under a
-            rounded clip or none, transformed or none. Each batch is drawn by the pipeline making its tests.
+            rounded clip or none, transformed or none. Each batch is drawn by the pipeline making its tests, and for quads
+            compiling the kinds its instances have: a quad of another kind widens the batch's kinds rather than starting a
+            batch, so the draws are those one pipeline for every kind would make.
             </summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.Batch.#ctor(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,BlazorNative.Vulkan.UiRenderer.Tests,System.Int32)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Batch.#ctor(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,BlazorNative.Vulkan.UiRenderer.Tests,System.Int32,BlazorNative.Vulkan.UiRenderer.QuadKinds)">
             <summary>
             Consecutive instances of one kind (and for images, one texture: an image id), all needing the same tests: under a
-            rounded clip or none, transformed or none. Each batch is drawn by the pipeline making its tests.
+            rounded clip or none, transformed or none. Each batch is drawn by the pipeline making its tests, and for quads
+            compiling the kinds its instances have: a quad of another kind widens the batch's kinds rather than starting a
+            batch, so the draws are those one pipeline for every kind would make.
             </summary>
         </member>
         <member name="T:BlazorNative.Vulkan.UiRenderer.ClipInForce">
@@ -645,23 +754,82 @@
             pixel whose centre is in the hole is half a pixel or more inside its edges, so the shader covers it with nothing.
             </remarks>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiRenderer.Extend(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,System.Int32,System.Int32)">
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Extend(BlazorNative.Vulkan.UiRenderer.Kind,System.Int32,System.Int32,System.Int32,System.Int32,BlazorNative.Vulkan.UiRenderer.QuadKinds)">
             <summary>
             Adds instance <paramref name="index"/> of <paramref name="kind"/> to the last batch, or starts one where the kind,
-            the texture or the tests it needs change.
+            the texture or the tests it needs change; a quad's kind joins the batch's kinds.
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.UploadImages">
             <summary>
             Uploads the images the list draws that are not on the GPU yet, and waits: once per image, as it is first
-            shown (U1's pages are static; images stay until the renderer goes).
+            shown (U1's pages are static; images stay until the renderer goes). Live images are noted instead, uploaded by
+            each frame recorded whose source has a newer frame (<see cref="M:BlazorNative.Vulkan.UiRenderer.UploadLive(Vortice.Vulkan.VkCommandBuffer,System.Int32)"/>); those no longer drawn and no
+            longer registered are retired.
             </summary>
         </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.Premultiply(System.ReadOnlySpan{System.Byte},System.Span{System.Byte})">
             <summary>Straight RGBA to premultiplied, rounded as Skia rounds it.</summary>
         </member>
+        <member name="T:BlazorNative.Vulkan.UiRenderer.LiveTexture">
+            <summary>A live image's texture: B8G8R8A8 read opaque, the version it holds, and a staging buffer per slot.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.LiveTexture.#ctor(BlazorNative.Images.LiveImage)">
+            <summary>A live image's texture: B8G8R8A8 read opaque, the version it holds, and a staging buffer per slot.</summary>
+        </member>
+        <member name="T:BlazorNative.Vulkan.UiRenderer.LiveTarget">
+            <summary>
+            What <see cref="M:BlazorNative.Images.LiveImage.Read(System.Int32,BlazorNative.Images.ILiveImageTarget)"/> copies into: the texture made anew at a new size (the old one retired),
+            and the slot's staging buffer, grown to the changed rectangle (the slot is idle).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.LiveTarget.#ctor(BlazorNative.Vulkan.UiRenderer)">
+            <summary>
+            What <see cref="M:BlazorNative.Images.LiveImage.Read(System.Int32,BlazorNative.Images.ILiveImageTarget)"/> copies into: the texture made anew at a new size (the old one retired),
+            and the slot's staging buffer, grown to the changed rectangle (the slot is idle).
+            </summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiRenderer.LiveUploads">
+            <summary>Live image uploads recorded and their bytes, since the renderer was made: what tests count.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiRenderer.LiveImagesChanged">
+            <summary>
+            Whether a live image the batches draw has a frame newer than its texture's: the next frame recorded uploads it,
+            so it is worth presenting though the display list did not change.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.UploadLive(Vortice.Vulkan.VkCommandBuffer,System.Int32)">
+            <summary>
+            Records, before the frame's render pass, the upload of each drawn live image's frame newer than its texture: the
+            rectangle changed since, or the whole frame into a texture made at a new size.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.RetireLive">
+            <summary>Retires the textures of live images no longer drawn and no longer registered.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Retire(BlazorNative.Vulkan.Glue.GpuImage,Vortice.Vulkan.VkDescriptorSet,BlazorNative.Vulkan.Glue.GpuBuffer[])">
+            <summary>Keeps <paramref name="image"/>, its set and its staging until no frame in flight can read them.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.ReleaseRetired">
+            <summary>Frees what was retired a full round of slots ago: every frame that could read it has finished.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.FreeLive">
+            <summary>Every live texture and what was retired, freed at once: the device is idle.</summary>
+        </member>
         <member name="M:BlazorNative.Vulkan.UiRenderer.TextureSet(BlazorNative.Vulkan.Glue.GpuImage)">
-            <summary>A descriptor set for one image through the linear sampler, from pools of <see cref="F:BlazorNative.Vulkan.UiRenderer.TexturesPerPool"/> made as needed.</summary>
+            <summary>A descriptor set for one image through the linear sampler: a retired texture's, else from pools of <see cref="F:BlazorNative.Vulkan.UiRenderer.TexturesPerPool"/> made as needed.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.PipelineVariants">
+            <summary>
+            Every pipeline <see cref="M:BlazorNative.Vulkan.UiRenderer.Pipeline(BlazorNative.Vulkan.UiRenderer.Kind,BlazorNative.Vulkan.UiRenderer.Tests,BlazorNative.Vulkan.UiRenderer.QuadKinds)"/> can create: a name, its fragment shader, and the value of the shader's
+            specialization constant 0. What ShaderSizeTests holds to budgets (Performance-Plan.md P23).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.Constant(BlazorNative.Vulkan.UiRenderer.Tests,BlazorNative.Vulkan.UiRenderer.QuadKinds)">
+            <summary>The fragment shader's specialization constant 0: Tests in ui.glsl, the quad kinds above its flags.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiRenderer.QuadBatchKinds">
+            <summary>The quad batches' kinds in drawing order (for tests).</summary>
         </member>
         <member name="P:BlazorNative.Vulkan.UiRenderer.RenderPass">
             <summary>Vulkan 1.1's render pass the frames draw in, which a target's framebuffers are made for; null with dynamic rendering.</summary>
@@ -768,11 +936,36 @@
         <member name="M:BlazorNative.Vulkan.UiDevice.Create(System.String,System.Boolean,System.String)">
             <summary>A device for <paramref name="application"/>; with <paramref name="screen"/>, one that can present to the display.</summary>
         </member>
-        <member name="M:BlazorNative.Vulkan.UiDevice.Create(System.String,BlazorNative.Vulkan.UiSurface,System.String,System.Boolean)">
+        <member name="M:BlazorNative.Vulkan.UiDevice.Create(System.String,BlazorNative.Vulkan.UiSurface,System.String,System.Boolean,BlazorNative.Vulkan.IUiPipelineStore)">
             <summary>A device for <paramref name="application"/> that can present to <paramref name="surface"/>'s kind; with none, off the screen only.</summary>
             <param name="preferredDevice">Part of a device's name to prefer: llvmpipe (lavapipe) renders the same frames on any host.</param>
             <param name="vulkan13">False draws as on a Vulkan 1.1 device: tests of that path.</param>
             <exception cref="T:BlazorNative.Vulkan.VulkanException">No Vulkan, or no device that draws.</exception>
+            <param name="pipelineStore">Where the device's pipeline cache is kept between runs (<see cref="P:BlazorNative.Vulkan.UiDevice.PipelineCacheReport"/>); null: nowhere, each run compiles its pipelines.</param>
+        </member>
+        <member name="F:BlazorNative.Vulkan.UiDevice.PipelineCacheMaxBytes">
+            <summary>A stored pipeline cache larger than this is not read: no cache of the renderer's few pipelines comes near it.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDevice.PipelineCacheKey">
+            <summary>The key of this device's cache in its store: one per vendor and device, so each GPU of a machine keeps its own.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDevice.PipelineCacheReport">
+            <summary>What became of the stored pipeline cache at startup (loaded, none yet, dropped and why), for the app's log; null without a store.</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDevice.PipelinesCreated">
+            <summary>Pipelines created on the device, and the milliseconds their creation took (a cache hit's or a compile's).</summary>
+        </member>
+        <member name="P:BlazorNative.Vulkan.UiDevice.PipelineCacheLoadedBytes">
+            <summary>Bytes of pipeline data the cache started with; 0 when it started empty.</summary>
+        </member>
+        <member name="M:BlazorNative.Vulkan.UiDevice.SavePipelineCache(System.Boolean)">
+            <summary>
+            Saves the pipeline cache to its store when it gained entries since it was loaded or last saved: after the first frame
+            and at exit (Performance-Plan.md P27). What was saved, for the app's log; null when nothing was (no store, nothing new).
+            Never throws: a cache that cannot be saved is reported, and the next run compiles again.
+            </summary>
+            <param name="reportUnchanged">Reports the pipelines' time also when nothing was saved (at exit).</param>
+            <remarks>Not on a lost device: its cache may hold what the loss left half made.</remarks>
         </member>
         <member name="T:BlazorNative.Vulkan.VulkanException">
             <summary>A failed Vulkan call; <see cref="P:BlazorNative.Vulkan.VulkanException.DeviceLost"/> when the GPU went away and everything must be made anew.</summary>

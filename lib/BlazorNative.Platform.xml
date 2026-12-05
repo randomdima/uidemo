@@ -66,6 +66,35 @@
         <member name="M:BlazorNative.Platform.XkbCommon.Requirement(System.String,BlazorNative.Platform.LinuxPackages.Family)">
             <summary>The startup check's line for the library: it is needed for what <paramref name="purpose"/> says.</summary>
         </member>
+        <member name="T:BlazorNative.Platform.PipelineCacheFolder">
+            <summary>
+            A pipeline cache store in a folder (Performance-Plan.md P27): each key a file, <c>KEY.bin</c>, replaced by renaming a
+            file written beside it, so a reader never sees half of one. The folder is made when first saved to.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.PipelineCacheFolder.#ctor(System.String)">
+            <summary>
+            A pipeline cache store in a folder (Performance-Plan.md P27): each key a file, <c>KEY.bin</c>, replaced by renaming a
+            file written beside it, so a reader never sees half of one. The folder is made when first saved to.
+            </summary>
+        </member>
+        <member name="F:BlazorNative.Platform.PipelineCacheFolder.Variable">
+            <summary>
+            The variable that overrides where a desktop platform keeps the cache (<see cref="M:BlazorNative.Platform.PipelineCacheFolder.ForUser(System.String,System.Func{System.String,System.String})"/>): a folder, or <c>none</c>
+            for no cache at all (each run compiles its pipelines, as when measuring them).
+            </summary>
+        </member>
+        <member name="M:BlazorNative.Platform.PipelineCacheFolder.ForUser(System.String,System.Func{System.String,System.String})">
+            <summary>
+            The per-user store of <paramref name="app"/>'s pipelines on a desktop: <see cref="F:BlazorNative.Platform.PipelineCacheFolder.Variable"/>'s folder if set; else
+            on Windows <c>%LOCALAPPDATA%\BlazorNative\APP</c>, elsewhere <c>$XDG_CACHE_HOME/blazor-native/APP</c> (XDG Base
+            Directory: an absolute path, else <c>~/.cache</c>). Null with <see cref="F:BlazorNative.Platform.PipelineCacheFolder.Variable"/> <c>none</c>, or nowhere to put it.
+            </summary>
+            <param name="variable">The environment's variables (a test's own).</param>
+        </member>
+        <member name="M:BlazorNative.Platform.PipelineCacheFolder.FileName(System.String)">
+            <summary><paramref name="app"/> as a file name: what a file name cannot hold (a separator, a control character) made '_'.</summary>
+        </member>
         <member name="T:BlazorNative.Platform.TouchSettings">
             <summary>
             The system's touch figures, in the window's pixels: how far a finger moves before a touch scrolls, how long it rests
@@ -310,6 +339,17 @@
         <member name="M:BlazorNative.Platform.UiPlatform.SetCursor(BlazorNative.Platform.UiCursor)">
             <summary>The pointer's image from now on.</summary>
         </member>
+        <member name="M:BlazorNative.Platform.UiPlatform.SetCursor(BlazorNative.Images.CursorImage,BlazorNative.Platform.UiCursor)">
+            <summary>
+            The pointer's image from now on: a shape the host set (<see cref="T:BlazorNative.Images.CursorImages"/>, Mirror-Plan.md N9), never
+            <see cref="P:BlazorNative.Images.CursorImage.Hidden"/>; <paramref name="fallback"/> is the keyword the page names after it.
+            </summary>
+            <remarks>
+            The default shows <paramref name="fallback"/>, for a platform that shows only keyword cursors. One that shows images
+            scales this one from its <see cref="P:BlazorNative.Images.CursorImage.Scale"/> to <see cref="P:BlazorNative.Platform.UiPlatform.DeviceScale"/>, as it scales its keyword
+            cursors, and shows it again when the ratio changes.
+            </remarks>
+        </member>
         <member name="M:BlazorNative.Platform.UiPlatform.SetTextInput(System.Boolean,System.Boolean)">
             <summary>
             Whether a text control has the focus: a platform with an on-screen keyboard shows it while one has, and again on
@@ -324,6 +364,12 @@
         </member>
         <member name="M:BlazorNative.Platform.UiPlatform.OpenFix(System.String)">
             <summary>How to fix the reason <see cref="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)"/> gave, asked before the platform is disposed; null when the platform names none.</summary>
+        </member>
+        <member name="P:BlazorNative.Platform.UiPlatform.PipelineStore">
+            <summary>
+            Where the device keeps its pipeline cache between runs (Performance-Plan.md P27), known once <see cref="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)"/> named
+            the app; null (the default) for nowhere: the pipelines are compiled at every launch.
+            </summary>
         </member>
         <member name="M:BlazorNative.Platform.UiPlatform.Check">
             <summary>What the platform needs from the machine before <see cref="M:BlazorNative.Platform.UiPlatform.Open(System.String,System.Int32,System.Int32)"/> (its libraries, a session), as found now.</summary>

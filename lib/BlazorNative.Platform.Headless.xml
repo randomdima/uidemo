@@ -54,6 +54,9 @@
         <member name="P:BlazorNative.Platform.Headless.HeadlessPlatform.Input">
             <summary>The script in place of <see cref="F:BlazorNative.Platform.Headless.HeadlessPlatform.InputVariable"/>'s, which is process-wide: a test's.</summary>
         </member>
+        <member name="P:BlazorNative.Platform.Headless.HeadlessPlatform.PipelineStore">
+            <summary>The user's cache folder for the app (<see cref="M:BlazorNative.Platform.PipelineCacheFolder.ForUser(System.String,System.Func{System.String,System.String})"/>), from <see cref="M:BlazorNative.Platform.Headless.HeadlessPlatform.Open(System.String,System.Int32,System.Int32)"/> on.</summary>
+        </member>
         <member name="M:BlazorNative.Platform.Headless.HeadlessPlatform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)">
             <summary>
             The script's steps that are due, delivered to <paramref name="input"/>; false when none was (no other input ever

@@ -67,5 +67,8 @@
             pixel is a device pixel. Keys come as <see cref="T:BlazorNative.Platform.Win32.Win32KeyInput"/> makes them of the key and character messages.
             </summary>
         </member>
+        <member name="P:BlazorNative.Platform.Win32.Win32Platform.PipelineStore">
+            <summary>The user's cache folder for the app (<see cref="M:BlazorNative.Platform.PipelineCacheFolder.ForUser(System.String,System.Func{System.String,System.String})"/>), from <see cref="M:BlazorNative.Platform.Win32.Win32Platform.Open(System.String,System.Int32,System.Int32)"/> on.</summary>
+        </member>
     </members>
 </doc>

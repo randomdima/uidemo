@@ -50,6 +50,9 @@
             Cursors come from the core cursor font. Everything runs on the UI thread, inside <see cref="M:BlazorNative.Platform.X11.X11Platform.Wait(System.Int32,BlazorNative.Platform.IUiInputSink)"/>.
             </summary>
         </member>
+        <member name="P:BlazorNative.Platform.X11.X11Platform.PipelineStore">
+            <summary>The user's cache folder for the app (<see cref="M:BlazorNative.Platform.PipelineCacheFolder.ForUser(System.String,System.Func{System.String,System.String})"/>), from <see cref="M:BlazorNative.Platform.X11.X11Platform.Open(System.String,System.Int32,System.Int32)"/> on.</summary>
+        </member>
         <member name="P:BlazorNative.Platform.X11.X11Platform.Size">
             <summary>The window's size; 0×0 while it is minimised (unmapped), when nothing is drawn.</summary>
         </member>

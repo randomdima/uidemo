@@ -224,6 +224,9 @@
         <member name="F:BlazorNative.Platform.Wayland.WaylandPlatform._pointerY">
             <summary>The pointer's position in logical <c>wl_fixed</c> (1/256 px), converted to device px when delivered.</summary>
         </member>
+        <member name="P:BlazorNative.Platform.Wayland.WaylandPlatform.PipelineStore">
+            <summary>The user's cache folder for the app (<see cref="M:BlazorNative.Platform.PipelineCacheFolder.ForUser(System.String,System.Func{System.String,System.String})"/>), from <see cref="M:BlazorNative.Platform.Wayland.WaylandPlatform.Open(System.String,System.Int32,System.Int32)"/> on.</summary>
+        </member>
         <member name="P:BlazorNative.Platform.Wayland.WaylandPlatform.DeviceScale">
             <summary>The compositor's preferred scale for the surface, or <see cref="P:BlazorNative.Platform.UiPlatform.ForcedRatio"/>; whole without a viewport.</summary>
         </member>

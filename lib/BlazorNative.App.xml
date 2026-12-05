@@ -66,6 +66,21 @@
             update. Its URLs are relative to <see cref="P:BlazorNative.App.UiPage.BaseLocation"/>. For the host app's services, never its components.
             </summary>
         </member>
+        <member name="P:BlazorNative.App.UiPage.LiveImages">
+            <summary>
+            Pixels another producer writes, shown by an <c>img</c> whose <c>src</c> is <c>bn-live:NAME</c> (Mirror-Plan.md N7):
+            the host registers each by name and its producer sets frames from any thread, which wake the page; a new frame is
+            uploaded at the next frame, the page laid out again only when its size changed. The page's own document only, not
+            its frames'. For the host app's services, never its components.
+            </summary>
+        </member>
+        <member name="P:BlazorNative.App.UiPage.CursorImages">
+            <summary>
+            Pointer shapes the host sets by name, shown over an element whose <c>cursor</c> is <c>url(bn-cursor:NAME), KEYWORD</c>
+            (Mirror-Plan.md N9): set from any thread, which wakes the page; the platform shows the shape, or the keyword where it
+            shows only keywords. Its frames' documents name them too. For the host app's services, never its components.
+            </summary>
+        </member>
         <member name="P:BlazorNative.App.UiPage.BaseLocation">
             <summary>What the page's relative URLs resolve against: its <c>base</c> element's URL, else <see cref="P:BlazorNative.App.UiPage.Path"/>.</summary>
         </member>
@@ -76,7 +91,8 @@
             <summary>
             Before an update (<see cref="M:BlazorNative.App.UiPage.Render(BlazorNative.Vulkan.UiRenderer,System.Int32,System.Int32,System.String)"/> calls it): the head's stylesheets followed, a sheet added, changed or taken
             out, or one whose hosted content changed, restyling the page (Tech-Debt E16, <see cref="T:BlazorNative.DocumentSheets"/>), and the
-            images begun since the page was built placed as they arrive; whether anything changed. New diagnostics are in
+            images begun since the page was built placed as they arrive, and live images registered, removed or resized
+            followed (<see cref="M:BlazorNative.Images.ImageStore.FollowLive"/>); whether anything changed. New diagnostics are in
             <see cref="P:BlazorNative.App.UiPage.Diagnostics"/>.
             </summary>
         </member>
@@ -149,6 +165,8 @@
             <summary>
             Brings the renderer up to date with the page at this size in device px; false when nothing changed. A renderer the
             page did not last render to (a new one after a device loss) gets the display list though the page did not change.
+            A live image the page draws with a frame the renderer has not uploaded is a change, uploaded by the next frame
+            recorded (<see cref="P:BlazorNative.Vulkan.UiRenderer.LiveImagesChanged"/>).
             <paramref name="app"/>: print what each stage cost, with its bytes and counters when <see cref="T:BlazorNative.PerformanceDiagnostics"/> are on.
             </summary>
         </member>
@@ -231,6 +249,9 @@
         </member>
         <member name="M:BlazorNative.App.UiInput.Process(System.Int32)">
             <summary>Waits up to <paramref name="milliseconds"/> for input and handles what came; false when the platform has nothing to wait on.</summary>
+        </member>
+        <member name="M:BlazorNative.App.UiInput.HostCursor">
+            <summary>The host's cursor image the hovered element's <c>cursor</c> names (Mirror-Plan.md N9); null for its keyword.</summary>
         </member>
         <member name="M:BlazorNative.App.UiInput.RevealFocus">
             <summary>
@@ -528,7 +549,15 @@
             <paramref name="platform"/>'s surface, or off screen without one) and a renderer for <paramref name="page"/>. A device
             lost once is made anew, and <paramref name="show"/> runs again with the page as it is, drawn from its display list
             (<see cref="M:BlazorNative.App.UiPage.Render(BlazorNative.Vulkan.UiRenderer,System.Int32,System.Int32,System.String)"/>); a second loss, or Vulkan failing otherwise, is reported. Returns
-            <paramref name="show"/>'s exit code, or 3 when Vulkan failed.
+            <paramref name="show"/>'s exit code, or 3 when Vulkan failed. The device's pipeline cache is loaded from the
+            platform's store and saved there when <paramref name="show"/> returns; a lost device's is not saved, and the next
+            device loads what was saved before the loss.
+            </summary>
+        </member>
+        <member name="M:BlazorNative.App.UiHost.SavePipelineCache(System.String,BlazorNative.Vulkan.UiDevice,System.Boolean)">
+            <summary>
+            Saves the device's pipeline cache where the platform keeps it, if it gained pipelines (<see cref="M:BlazorNative.Vulkan.UiDevice.SavePipelineCache(System.Boolean)"/>):
+            after the first frame, whose pipelines are most of an app's, so a process the system kills keeps them, and at exit.
             </summary>
         </member>
         <member name="M:BlazorNative.App.UiHost.OpenScreen(BlazorNative.Platform.UiPlatform,BlazorNative.Vulkan.UiDevice,BlazorNative.Vulkan.UiRenderer,System.Boolean,System.String@)">
